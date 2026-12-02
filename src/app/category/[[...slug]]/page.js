@@ -3,14 +3,17 @@ import { unstable_cache } from 'next/cache';
 import prisma from '@/lib/db';
 import { generateCategoryMeta, productPath, SITE_URL, SITE_NAME, hasConfirmedStock, getAvailabilityText } from '@/lib/seo';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import AddToRfqButton from '@/components/AddToRfqButton';
+import CategoryFilters from '@/components/CategoryFilters';
 import CategoryIcon from '@/components/CategoryIcon';
 import { ProductIcon } from '@/components/ProductImage';
 import { FALLBACK_CATEGORIES } from '@/lib/fallbacks';
 import { STATUS_KEYS, getStatusInfo, isKnownStatus } from '@/lib/product-status';
-import { LISTING_MAX_PAGES, buildPageList } from '@/lib/pagination';
+import { CATEGORY_MAX_PAGES, buildPageList, parseListingPage } from '@/lib/pagination';
 import { formatInt } from '@/lib/text';
+import { formatListingDescription } from '@/lib/catalog-policy';
+import { getContextualGuides } from '@/lib/editorial-guides';
 
 // Dynamic by inference (reads searchParams for pagination/filters); the
 // heavy data queries are cached below.
@@ -56,6 +59,7 @@ async function fetchCategoryTreeRaw(categorySlug) {
       SELECT "categoryId", COUNT(*)::int AS cnt
       FROM "Product"
       WHERE "categoryId" IN (SELECT id FROM cat_tree)
+        AND "duplicateOfId" IS NULL AND "catalogState" = 'active' AND "indexable" = true
       GROUP BY "categoryId"
     ) p ON p."categoryId" = t.id
     ORDER BY t.depth, t."sortOrder" NULLS LAST, t.name
@@ -89,6 +93,11 @@ async function fetchCategoryTreeRaw(categorySlug) {
     return direct;
   };
 
+  root._count = {
+    products: await prisma.product.count({
+      where: { categoryId: root.id, duplicateOfId: null, catalogState: 'active', indexable: true },
+    }),
+  };
   root.children = attachChildrenOf(root.id);
   return root;
 }
@@ -107,7 +116,7 @@ async function fetchCategoryTreeRaw(categorySlug) {
 // bulk data change, or the page serves the previous import's numbers for an hour.
 const fetchCategoryCached = (categorySlug) => unstable_cache(
   () => fetchCategoryTreeRaw(categorySlug),
-  ['category-tree', categorySlug],
+  ['category-tree-v5', categorySlug],
   { revalidate: 3600, tags: ['category-tree', `category-tree:${categorySlug}`] },
 )();
 
@@ -119,76 +128,151 @@ const getCategory = cache(fetchCategoryCached);
 // compacted. The categoryIds list and filters are part of the cache key.
 const getProductCountCached = (key, where) => unstable_cache(
   () => prisma.product.count({ where }),
-  ['category-product-count', key],
+  ['category-product-count-v2', key],
   { revalidate: 3600, tags: ['category-product-count', `category-product-count:${key}`] },
 )();
 
 export async function generateMetadata({ params, searchParams }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const page = Math.max(1, parseInt(sp?.page) || 1);
+  const page = parseListingPage(sp?.page, CATEGORY_MAX_PAGES);
+  if (page === null) {
+    return { title: 'Page Not Found', robots: { index: false, follow: false } };
+  }
+  const hasFacetParams = ['sort', 'order', 'status', 'mount', 'stock']
+    .some(key => sp?.[key] !== undefined);
   // Multi-segment URLs 404 in the page component; don't emit real canonical
   // metadata for them here.
-  if (slug && slug.length > 1) return { title: 'Category Not Found' };
+  if (slug && slug.length > 1) {
+    return { title: 'Category Not Found', robots: { index: false, follow: false } };
+  }
   const categorySlug = slug?.[slug.length - 1];
-  if (!categorySlug) return {
-    title: 'All Categories',
-    description: `Browse all electronic component categories at ${SITE_NAME}. ICs, semiconductors, capacitors, resistors, connectors, and more.`,
-    alternates: { canonical: `${SITE_URL}/category` },
-    openGraph: {
-      title: `All Electronic Component Categories | ${SITE_NAME}`,
-      description: `Browse ICs, semiconductors, capacitors, resistors, connectors, sensors and more at ${SITE_NAME}.`,
-      url: `${SITE_URL}/category`,
-      siteName: SITE_NAME,
-      type: 'website',
-      images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: `${SITE_NAME} Categories` }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: `All Electronic Component Categories | ${SITE_NAME}`,
-      description: 'Browse ICs, semiconductors, capacitors, resistors, connectors, sensors and more.',
-      images: [`${SITE_URL}/og-image.png`],
-    },
-  };
-  
-  let category = await prisma.category.findUnique({ where: { slug: categorySlug }, select: { slug: true, name: true, seoTitle: true, seoDesc: true } });
-  
-  if (!category) {
-    const fallback = FALLBACK_CATEGORIES.find(c => c.slug === categorySlug);
-    if (fallback) category = fallback;
-    else return { title: 'Category Not Found' };
+  if (!categorySlug) {
+    if (page > 1 || hasFacetParams) {
+      return { title: 'Page Not Found', robots: { index: false, follow: false } };
+    }
+    return {
+      title: 'All Categories',
+      description: `Browse all electronic component categories at ${SITE_NAME}. ICs, semiconductors, capacitors, resistors, connectors, and more.`,
+      alternates: { canonical: `${SITE_URL}/category` },
+      openGraph: {
+        title: `All Electronic Component Categories | ${SITE_NAME}`,
+        description: `Browse ICs, semiconductors, capacitors, resistors, connectors, sensors and more at ${SITE_NAME}.`,
+        url: `${SITE_URL}/category`,
+        siteName: SITE_NAME,
+        type: 'website',
+        images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: `${SITE_NAME} Categories` }],
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title: `All Electronic Component Categories | ${SITE_NAME}`,
+        description: 'Browse ICs, semiconductors, capacitors, resistors, connectors, sensors and more.',
+        images: [`${SITE_URL}/og-image.png`],
+      },
+    };
   }
 
-  return generateCategoryMeta(category, { page });
+  const normalizedSlug = categorySlug.toLowerCase();
+  let category = await getCategory(normalizedSlug);
+
+  if (!category) {
+    const fallback = FALLBACK_CATEGORIES.find(c => c.slug === normalizedSlug);
+    if (fallback) category = { ...fallback, id: 0, children: [] };
+    else return { title: 'Category Not Found', robots: { index: false, follow: false } };
+  }
+
+  const metadata = generateCategoryMeta(category, { page });
+  // Faceted/sorted pages are useful to people but are alternate views of the
+  // same listing. Keep links followable while preventing each permutation from
+  // becoming a competing search result. The canonical still points to the
+  // matching unfiltered page (including its page number).
+  if (hasFacetParams) {
+    metadata.robots = { index: false, follow: true };
+  } else if (category.id !== 0) {
+    const categoryIds = [category.id];
+    for (const child of (category.children || [])) {
+      categoryIds.push(child.id);
+      if (child.children) categoryIds.push(...child.children.map(gc => gc.id));
+    }
+    const categoryFilter = categoryIds.length === 1 ? categoryIds[0] : { in: categoryIds };
+    const totalProducts = await getProductCountCached(
+      JSON.stringify({ ids: categoryIds.slice().sort(), status: null, mount: null, indexable: true }),
+      { categoryId: categoryFilter, duplicateOfId: null, catalogState: 'active', indexable: true },
+    );
+    const totalPages = Math.ceil(totalProducts / ITEMS_PER_PAGE);
+    if (page > 1 && page > totalPages) {
+      return { title: 'Page Not Found', robots: { index: false, follow: false } };
+    }
+    if (totalProducts === 0 || page > 1) metadata.robots = { index: false, follow: true };
+  }
+  return metadata;
 }
 
 // Pagination config. The cap and the page-number strategy live in
 // lib/pagination — see the note there on why 100 pages stranded 572,980
 // products and why deep offsets are affordable on this sort path.
 const ITEMS_PER_PAGE = 20;
-const MAX_PAGES = LISTING_MAX_PAGES;
+const MAX_PAGES = CATEGORY_MAX_PAGES;
 // Defaults are omitted from generated URLs — see buildUrl in <Pagination>.
 const DEFAULT_SORT = 'partNumber';
 const DEFAULT_ORDER = 'asc';
 
 // Product list page, cached per unique (where, orderBy, page) combination.
 // Args are JSON strings because unstable_cache keys on serialized arguments.
+const CATEGORY_PRODUCT_SELECT = {
+  partNumber: true, manufacturer: true, description: true, packageType: true,
+  mountType: true, status: true, lifecycle: true, lifecycleConfidence: true, engineeringSample: true, minPrice: true, stock: true, moq: true,
+  imageUrl: true, category: { select: { slug: true, name: true } },
+};
+
 const getCategoryProductList = unstable_cache(
-  async (whereJson, orderByJson, page) =>
-    prisma.product.findMany({
-      where: JSON.parse(whereJson),
-      orderBy: JSON.parse(orderByJson),
-      skip: (page - 1) * ITEMS_PER_PAGE,
+  async (whereJson, orderByJson, page) => {
+    const where = JSON.parse(whereJson);
+    const orderBy = JSON.parse(orderByJson);
+    const skip = (page - 1) * ITEMS_PER_PAGE;
+    const inIds = where?.categoryId?.in;
+    const isDefaultIndexableSort = Array.isArray(orderBy) && !where.status && !where.mountType;
+
+    if (Array.isArray(inIds) && inIds.length > 1 && isDefaultIndexableSort && skip + ITEMS_PER_PAGE <= 500) {
+      const limitPerCat = skip + ITEMS_PER_PAGE;
+      const idRows = await prisma.$queryRawUnsafe(
+        `SELECT p.id
+         FROM unnest($1::int[]) AS cid
+         CROSS JOIN LATERAL (
+           SELECT id, "indexable", "partNumber"
+           FROM "Product"
+           WHERE "categoryId" = cid AND "duplicateOfId" IS NULL AND "catalogState" = 'active' AND "indexable" = true
+           ORDER BY "indexable" DESC, "partNumber" ASC
+           LIMIT $2
+         ) p
+         ORDER BY p."indexable" DESC, p."partNumber" ASC
+         OFFSET $3 LIMIT $4`,
+        inIds,
+        limitPerCat,
+        skip,
+        ITEMS_PER_PAGE,
+      );
+      if (idRows.length === 0) return [];
+      const orderedIds = idRows.map(r => r.id);
+      const rows = await prisma.product.findMany({
+        where: { id: { in: orderedIds } },
+        select: { id: true, ...CATEGORY_PRODUCT_SELECT },
+      });
+      const byId = new Map(rows.map(r => [r.id, r]));
+      return orderedIds.map(id => byId.get(id)).filter(Boolean);
+    }
+
+    return prisma.product.findMany({
+      where,
+      orderBy,
+      skip,
       take: ITEMS_PER_PAGE,
       // Explicit select: without it every row drags along specs/datasheet
       // blobs (multi-KB JSON) that the table renderer never reads.
-      select: {
-        partNumber: true, manufacturer: true, description: true, packageType: true,
-        mountType: true, status: true, minPrice: true, stock: true, moq: true,
-        imageUrl: true, category: { select: { slug: true, name: true } },
-      },
-    }),
-  ['category-product-list'],
+      select: CATEGORY_PRODUCT_SELECT,
+    });
+  },
+  ['category-product-list-v5'],
   { revalidate: 300, tags: ['categories'] }
 );
 
@@ -200,12 +284,27 @@ export default async function CategoryPage({ params, searchParams }) {
   if (slug && slug.length > 1) notFound();
 
   const sp = await searchParams;
-  // Enforce page bounds: 1 <= page <= MAX_PAGES
-  const page = Math.max(1, Math.min(parseInt(sp?.page) || 1, MAX_PAGES));
+  // Reject invalid/deep offsets before any category or Product query. Do not
+  // clamp them to the last valid page: that would serve duplicate content at
+  // infinitely many URLs and still let bots repeatedly hit an expensive page.
+  const page = parseListingPage(sp?.page, MAX_PAGES);
+  if (page === null) notFound();
   const sort = sp?.sort || DEFAULT_SORT;
   const order = sp?.order || DEFAULT_ORDER;
   const statusFilter = sp?.status || '';
   const mountFilter = sp?.mount || '';
+
+  // Reject unsupported values instead of silently rendering a canonical page
+  // under unlimited attacker-controlled query strings (and cache keys).
+  const validSorts = ['partNumber', 'manufacturer', 'minPrice', 'stock', 'status'];
+  if (!validSorts.includes(sort)) notFound();
+  if (!['asc', 'desc'].includes(order)) notFound();
+  if (statusFilter && !isKnownStatus(statusFilter)) notFound();
+  if (mountFilter && !['SMD', 'THT'].includes(mountFilter)) notFound();
+  if (sp?.stock !== undefined) notFound();
+
+  if ((!slug || slug.length === 0) && (page > 1 || ['sort', 'order', 'status', 'mount', 'stock']
+    .some(key => sp?.[key] !== undefined))) notFound();
 
   // If no slug, show all categories
   if (!slug || slug.length === 0) {
@@ -213,6 +312,13 @@ export default async function CategoryPage({ params, searchParams }) {
   }
 
   const categorySlug = slug[slug.length - 1];
+  const lowerSlug = categorySlug.toLowerCase();
+  if (categorySlug !== lowerSlug) {
+    const canonicalCat = await getCategory(lowerSlug);
+    if (canonicalCat) {
+      permanentRedirect(`/category/${canonicalCat.slug}${page > 1 ? `?page=${page}` : ''}`);
+    }
+  }
   let category = await getCategory(categorySlug);
 
   if (!category) {
@@ -241,10 +347,11 @@ export default async function CategoryPage({ params, searchParams }) {
   }
 
   // Build product where clause with optional filters.
-  // duplicateOfId: null hides rows consolidated by scripts/dedupe-part-numbers.mjs
+  // duplicateOfId: null, catalogState: 'active' hides rows consolidated by scripts/dedupe-part-numbers.mjs
   // — without it the listing shows "74AHC132D,112" and "74AHC132D112" as two
   // products, and the second one's link immediately 301s back to the first.
-  const productWhere = { categoryId: { in: categoryIds }, duplicateOfId: null };
+  const categoryFilter = categoryIds.length === 1 ? categoryIds[0] : { in: categoryIds };
+  const productWhere = { categoryId: categoryFilter, duplicateOfId: null, catalogState: 'active', indexable: true };
   if (statusFilter && isKnownStatus(statusFilter)) {
     productWhere.status = statusFilter;
   }
@@ -262,13 +369,15 @@ export default async function CategoryPage({ params, searchParams }) {
   });
   const totalProducts = await getProductCountCached(countCacheKey, productWhere);
 
-  // Cap total pages to prevent deep pagination queries
-  const totalPages = Math.min(Math.ceil(totalProducts / ITEMS_PER_PAGE), MAX_PAGES);
+  // Validate against the actual count before requesting any deep offset
+  const totalPages = Math.ceil(totalProducts / ITEMS_PER_PAGE);
+  if (page > 1 && page > totalPages) notFound();
 
-  // Build sort object
-  const orderBy = {};
-  const validSorts = ['partNumber', 'manufacturer', 'minPrice', 'stock', 'status'];
-  orderBy[validSorts.includes(sort) ? sort : 'partNumber'] = order === 'desc' ? 'desc' : 'asc';
+  // Build sort object — prioritize indexable SKUs on the default listing so
+  // Page 1 and ItemList JSON-LD surface verified, indexable products first.
+  const orderBy = (sort === DEFAULT_SORT && order === DEFAULT_ORDER)
+    ? [{ indexable: 'desc' }, { partNumber: 'asc' }]
+    : { [sort]: order };
 
   // Fetch products (cached 5 min per unique where/sort/page combination -
   // catalog data changes on batch imports, not per second, and crawlers hammer
@@ -331,6 +440,15 @@ export default async function CategoryPage({ params, searchParams }) {
     },
   };
 
+  const categoryGuides = page === 1 && !statusFilter && !mountFilter
+    ? getContextualGuides({
+        categorySlug,
+        parentCategorySlug: category.parent?.slug,
+        categoryName: category.name,
+        limit: 3,
+      })
+    : [];
+
   return (
     <div className="container" style={{ paddingTop: 'var(--space-lg)', paddingBottom: 'var(--space-3xl)' }}>
       {/* JSON-LD Structured Data */}
@@ -350,18 +468,22 @@ export default async function CategoryPage({ params, searchParams }) {
 
       <div className="category-page-layout">
         {/* Sidebar */}
-        <aside className="category-sidebar">
+        <CategoryFilters>
           {/* Subcategories — flat URL links */}
           {category.children.length > 0 && (
             <div className="filter-section">
               <h3 className="filter-title">Subcategories</h3>
               <div className="filter-list">
-                {category.children.map(child => {
+                {category.children.filter(child => {
+                  const cnt = (child._count?.products || 0)
+                    + (child.children || []).reduce((sum, gc) => sum + (gc._count?.products || 0), 0);
+                  return cnt > 0;
+                }).map(child => {
                   // Recursive sum: L2 count = direct products + all L3 children products
                   const totalProducts = (child._count?.products || 0)
                     + (child.children || []).reduce((sum, gc) => sum + (gc._count?.products || 0), 0);
                   return (
-                  <Link key={child.slug} href={`/category/${child.slug}`} className="filter-item" style={{ display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'space-between' }}>
+                  <Link key={child.slug} href={`/category/${child.slug}`} prefetch={false} className="filter-item" style={{ display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'space-between' }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <CategoryIcon slug={child.slug} size={20} variant="badge" />
                       <span>{child.name}</span>
@@ -382,7 +504,7 @@ export default async function CategoryPage({ params, searchParams }) {
           {category.parent && (
             <div className="filter-section">
               <h3 className="filter-title">
-                <Link href={`/category/${category.parent.slug}`} style={{ color: 'inherit' }}>
+                <Link href={`/category/${category.parent.slug}`} prefetch={false} style={{ color: 'inherit' }}>
                   ← {category.parent.name}
                 </Link>
               </h3>
@@ -400,7 +522,7 @@ export default async function CategoryPage({ params, searchParams }) {
                 if (order !== DEFAULT_ORDER) params.set('order', order);
                 const info = getStatusInfo(s);
                 return (
-                  <Link key={s} href={`/category/${categorySlug}?${params}`} rel="nofollow" className={`filter-item ${statusFilter === s ? 'active' : ''}`}>
+                  <Link key={s} href={`/category/${categorySlug}?${params}`} prefetch={false} rel="nofollow" className={`filter-item ${statusFilter === s ? 'active' : ''}`}>
                     <span className={`badge ${info.badgeClass}`} style={{ marginRight: '6px' }}>●</span> {info.label}
                   </Link>
                 );
@@ -417,7 +539,7 @@ export default async function CategoryPage({ params, searchParams }) {
                 if (sort !== DEFAULT_SORT) params.set('sort', sort);
                 if (order !== DEFAULT_ORDER) params.set('order', order);
                 return (
-                  <Link key={m} href={`/category/${categorySlug}?${params}`} rel="nofollow" className={`filter-item ${mountFilter === m ? 'active' : ''}`}>
+                  <Link key={m} href={`/category/${categorySlug}?${params}`} prefetch={false} rel="nofollow" className={`filter-item ${mountFilter === m ? 'active' : ''}`}>
                     {m === 'SMD' ? 'SMD' : 'Through-Hole'}
                   </Link>
                 );
@@ -427,12 +549,12 @@ export default async function CategoryPage({ params, searchParams }) {
 
           {(statusFilter || mountFilter) && (
             <div className="filter-section">
-              <Link href={`/category/${categorySlug}`} className="btn btn-secondary btn-sm" style={{ width: '100%', textAlign: 'center' }}>
+              <Link href={`/category/${categorySlug}`} prefetch={false} className="btn btn-secondary btn-sm" style={{ width: '100%', textAlign: 'center' }}>
                 ✕ Clear All Filters
               </Link>
             </div>
           )}
-        </aside>
+        </CategoryFilters>
 
         {/* Main Content */}
         <div className="category-main">
@@ -451,7 +573,7 @@ export default async function CategoryPage({ params, searchParams }) {
               <span style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
                 {formatInt(totalProducts)} products found
               </span>
-              <Link href={`/rfq?category=${encodeURIComponent(category.name)}`} className="btn btn-primary btn-sm">
+              <Link href={`/rfq?category=${encodeURIComponent(category.name)}`} rel="nofollow" className="btn btn-primary btn-sm">
                 Quote {category.name}
               </Link>
               <SortDropdown current={sort} order={order} slug={categorySlug} statusFilter={statusFilter} mountFilter={mountFilter} />
@@ -462,7 +584,7 @@ export default async function CategoryPage({ params, searchParams }) {
           {products.length > 0 ? (
             <>
               <div className="table-wrapper">
-                <table className="table" id="category-products-table">
+                <table className="table catalog-table" role="table" id="category-products-table">
                   <thead>
                     <tr>
                       <th><SortLink field="partNumber" current={sort} order={order} slug={categorySlug} statusFilter={statusFilter} mountFilter={mountFilter}>Part Number</SortLink></th>
@@ -479,32 +601,32 @@ export default async function CategoryPage({ params, searchParams }) {
                   <tbody>
                     {products.map(product => (
                       <tr key={product.partNumber}>
-                        <td className="part-number">
+                        <td data-label="Part" className="part-number">
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <ProductIcon product={product} size={28} />
                             <Link href={productPath(product.partNumber, product.manufacturer)}>{product.partNumber}</Link>
                           </div>
                         </td>
-                        <td>{product.manufacturer}</td>
-                        <td style={{ maxWidth: '350px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {product.description}
+                        <td data-label="Manufacturer">{product.manufacturer}</td>
+                        <td data-label="Description" style={{ maxWidth: '350px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {formatListingDescription(product)}
                         </td>
-                        <td>{product.packageType || 'Check'}</td>
-                        <td>
+                        <td data-label="Package">{product.packageType || 'Check'}</td>
+                        <td data-label="Availability">
                           <span className={hasConfirmedStock(product) ? 'text-success' : 'text-muted'}>
                             {getAvailabilityText(product)}
                           </span>
                         </td>
-                        <td style={{ fontWeight: 600 }}>
-                          {product.minPrice > 0 ? `$${product.minPrice.toFixed(product.minPrice < 1 ? 4 : 2)}` : 'RFQ'}
+                        <td data-label="Price" style={{ fontWeight: 600 }}>
+                          {'RFQ'}
                         </td>
-                        <td>{product.moq || 1}</td>
-                        <td>
-                          <span className={`badge ${getStatusInfo(product.status).badgeClass}`}>
-                            {getStatusInfo(product.status).short}
+                        <td data-label="MOQ">{product.moq || 1}</td>
+                        <td data-label="Lifecycle">
+                          <span className={`badge ${getStatusInfo(product.status, product).badgeClass}`}>
+                            {getStatusInfo(product.status, product).short}
                           </span>
                         </td>
-                        <td>
+                        <td className="catalog-row-action">
                           <AddToRfqButton
                             partNumber={product.partNumber}
                             manufacturer={product.manufacturer}
@@ -520,6 +642,19 @@ export default async function CategoryPage({ params, searchParams }) {
               {/* Pagination */}
               {totalPages > 1 && (
                 <Pagination current={page} total={totalPages} slug={categorySlug} sort={sort} order={order} statusFilter={statusFilter} mountFilter={mountFilter} />
+              )}
+              {categoryGuides.length > 0 && (
+                <section className="product-section" style={{ marginTop: 'var(--space-xl)' }}>
+                  <h2 className="product-section-title">Engineering &amp; Sourcing Guides for {category.name}</h2>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-md)' }}>
+                    {categoryGuides.map(guide => (
+                      <Link key={guide.slug} href={`/blog/${guide.slug}`} className="card" style={{ padding: 'var(--space-md)', textDecoration: 'none' }}>
+                        <div style={{ fontWeight: 600, color: 'var(--color-text-primary)', fontSize: '14px', lineHeight: 1.5 }}>{guide.title}</div>
+                        <div style={{ fontSize: '12px', color: 'var(--color-accent)', marginTop: '6px' }}>Read sourcing guide →</div>
+                      </Link>
+                    ))}
+                  </div>
+                </section>
               )}
             </>
           ) : (
@@ -544,14 +679,14 @@ async function AllCategoriesPage() {
       children: {
         orderBy: { sortOrder: 'asc' },
         include: {
-          _count: { select: { products: true } },
+          _count: { select: { products: { where: { duplicateOfId: null, catalogState: 'active', indexable: true } } } },
           children: {
             orderBy: { sortOrder: 'asc' },
-            include: { _count: { select: { products: true } } },
+            include: { _count: { select: { products: { where: { duplicateOfId: null, catalogState: 'active', indexable: true } } } } },
           },
         },
       },
-      _count: { select: { products: true } },
+      _count: { select: { products: { where: { duplicateOfId: null, catalogState: 'active', indexable: true } } } },
     },
     orderBy: { sortOrder: 'asc' },
   });
@@ -579,11 +714,11 @@ async function AllCategoriesPage() {
       </p>
 
       <div className="all-categories-grid">
-        {categories.map(cat => {
+        {categories.filter(cat => getTotalProducts(cat) > 0).map(cat => {
           const totalProducts = getTotalProducts(cat);
           return (
             <div key={cat.slug} className="card all-cat-card">
-              <Link href={`/category/${cat.slug}`} className="all-cat-header">
+              <Link href={`/category/${cat.slug}`} prefetch={false} className="all-cat-header">
                 <span style={{ width: '42px', height: '42px' }}><CategoryIcon slug={cat.slug} size={42} variant="card" /></span>
                 <div>
                   <h2 style={{ fontSize: '18px', fontWeight: 700 }}>{cat.name}</h2>
@@ -592,8 +727,8 @@ async function AllCategoriesPage() {
               </Link>
               {cat.children.length > 0 && (
                 <div className="all-cat-children">
-                  {cat.children.map(child => (
-                    <Link key={child.slug} href={`/category/${child.slug}`} className="all-cat-child-link">
+                  {cat.children.filter(child => getTotalProducts(child) > 0).map(child => (
+                    <Link key={child.slug} href={`/category/${child.slug}`} prefetch={false} className="all-cat-child-link">
                       {child.name}
                     </Link>
                   ))}
@@ -617,6 +752,8 @@ function SortLink({ field, current, order, slug, statusFilter, mountFilter, chil
   return (
     <Link
       href={`/category/${slug}?${params}`}
+      prefetch={false}
+      rel="nofollow"
            style={{ color: current === field ? 'var(--color-accent)' : 'inherit', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '2px' }}
     >
       {children}{arrow}
@@ -633,7 +770,7 @@ function SortDropdown({ current, order, slug, statusFilter, mountFilter }) {
     { value: 'stock', label: 'Stock' },
   ];
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+    <div className="category-sort" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
       <span style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>Sort:</span>
       {options.map(opt => {
         const nextOrder = current === opt.value && order === 'asc' ? 'desc' : 'asc';
@@ -644,6 +781,8 @@ function SortDropdown({ current, order, slug, statusFilter, mountFilter }) {
           <Link
             key={opt.value}
             href={`/category/${slug}?${params}`}
+            prefetch={false}
+            rel="nofollow"
                        className={`btn btn-sm ${current === opt.value ? 'btn-primary' : 'btn-secondary'}`}
             style={{ padding: '4px 10px', fontSize: '11px' }}
           >
@@ -670,18 +809,20 @@ function Pagination({ current, total, slug, sort, order, statusFilter, mountFilt
   // A deliberately sorted view still carries the params, and is still blocked;
   // that part is intended.
   const buildUrl = (p) => {
-    const params = new URLSearchParams({ page: p });
+    const params = new URLSearchParams();
+    if (p > 1) params.set('page', String(p));
     if (sort !== DEFAULT_SORT) params.set('sort', sort);
     if (order !== DEFAULT_ORDER) params.set('order', order);
     if (statusFilter) params.set('status', statusFilter);
     if (mountFilter) params.set('mount', mountFilter);
-    return `/category/${slug}?${params}`;
+    return params.toString() ? `/category/${slug}?${params}` : `/category/${slug}`;
   };
+  const isFaceted = sort !== DEFAULT_SORT || order !== DEFAULT_ORDER || Boolean(statusFilter || mountFilter);
 
   return (
     <div className="pagination">
       {current > 1 && (
-        <Link href={buildUrl(current - 1)} className="pagination-btn">← Prev</Link>
+        <Link href={buildUrl(current - 1)} prefetch={false} rel={isFaceted ? 'nofollow' : undefined} className="pagination-btn">← Prev</Link>
       )}
       {pages.map((p, i) =>
         // Gap markers come back as a string; anything numeric is a real page.
@@ -691,6 +832,8 @@ function Pagination({ current, total, slug, sort, order, statusFilter, mountFilt
           <Link
             key={p}
             href={buildUrl(p)}
+            prefetch={false}
+            rel={isFaceted ? 'nofollow' : undefined}
                        className={`pagination-btn ${p === current ? 'active' : ''}`}
           >
             {p}
@@ -698,7 +841,7 @@ function Pagination({ current, total, slug, sort, order, statusFilter, mountFilt
         )
       )}
       {current < total && (
-        <Link href={buildUrl(current + 1)} className="pagination-btn">Next →</Link>
+        <Link href={buildUrl(current + 1)} prefetch={false} rel={isFaceted ? 'nofollow' : undefined} className="pagination-btn">Next →</Link>
       )}
     </div>
   );

@@ -9,6 +9,7 @@ import { MIN_SEARCH_QUERY_LENGTH, MAX_SEARCH_QUERY_LENGTH, SEARCH_RATE_LIMIT, co
 import { canonicalNamesForQuery } from '@/lib/manufacturer-canonical';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
 import { formatInt } from '@/lib/text';
+import { safeCatalogDescription, formatListingDescription } from '@/lib/catalog-policy';
 
 // Catalogue size claim kept in step with lib/seo SITE_DESC — this page used to
 // advertise "over 1 million components" against a 720K-row catalogue.
@@ -61,7 +62,7 @@ export default async function SearchPage({ searchParams }) {
       queryError = 'Too many searches from your connection. Please wait a moment and try again.';
     } else {
       // Search in partNumber, manufacturer, description.
-      // duplicateOfId: null keeps punctuation variants of the same part from
+      // duplicateOfId: null, catalogState: 'active' keeps punctuation variants of the same part from
       // taking two result slots (scripts/dedupe-part-numbers.mjs).
       const textOr = [
         { partNumber: { contains: query, mode: 'insensitive' } },
@@ -76,7 +77,7 @@ export default async function SearchPage({ searchParams }) {
       // Counted to a cap, not exactly: an exact count of a broad term cost 6.3s
       // on its own, and pagination stops at MAX_PAGES × ITEMS_PER_PAGE anyway.
       const counted = await countSearchMatches(prisma, {
-        textOr, brandNames, baseWhere: { duplicateOfId: null },
+        textOr, brandNames, baseWhere: { duplicateOfId: null, catalogState: 'active' },
       });
       totalProducts = counted.total;
       totalCapped = counted.capped;
@@ -89,11 +90,11 @@ export default async function SearchPage({ searchParams }) {
       // all that matters here, and `take: 1` lets the planner stop at the first
       // row instead of counting every match.
       const textMatchesAnything = brandNames.length === 0 || (await prisma.product.findMany({
-        where: { OR: textOr, duplicateOfId: null }, select: { id: true }, take: 1,
+        where: { OR: textOr, duplicateOfId: null, catalogState: 'active' }, select: { id: true }, take: 1,
       })).length > 0;
       const where = (brandNames.length && !textMatchesAnything)
-        ? { manufacturer: { in: brandNames }, duplicateOfId: null }
-        : { OR: [...textOr, ...brandNames.map(name => ({ manufacturer: { equals: name } }))], duplicateOfId: null };
+        ? { manufacturer: { in: brandNames }, duplicateOfId: null, catalogState: 'active' }
+        : { OR: [...textOr, ...brandNames.map(name => ({ manufacturer: { equals: name } }))], duplicateOfId: null, catalogState: 'active' };
       // Cap total pages to prevent deep pagination queries
       totalPages = Math.min(Math.ceil(totalProducts / ITEMS_PER_PAGE), MAX_PAGES);
 
@@ -103,7 +104,7 @@ export default async function SearchPage({ searchParams }) {
       const orderBy = { [sortField]: sortDir };
       const ROW_SELECT = {
         partNumber: true, manufacturer: true, description: true, packageType: true,
-        mountType: true, status: true, minPrice: true, stock: true, moq: true,
+        mountType: true, status: true, lifecycle: true, lifecycleConfidence: true, engineeringSample: true, minPrice: true, stock: true, moq: true,
         imageUrl: true, category: { select: { slug: true, name: true } },
       };
 
@@ -160,7 +161,7 @@ export default async function SearchPage({ searchParams }) {
   return (
     <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
-    <div className="container" style={{ paddingTop: 'var(--space-xl)', paddingBottom: 'var(--space-3xl)', minHeight: '60vh' }}>
+    <div className="container search-page" style={{ paddingTop: 'var(--space-xl)', paddingBottom: 'var(--space-3xl)', minHeight: '60vh' }}>
       {/* Search Header */}
       <div className="search-page-header">
         <h1 style={{ fontSize: '28px', fontWeight: 800 }}>
@@ -227,7 +228,7 @@ export default async function SearchPage({ searchParams }) {
       {query && !queryError && products.length > 0 && (
         <>
           <div className="table-wrapper">
-            <table className="table" id="search-results-table">
+            <table className="table catalog-table" role="table" id="search-results-table">
               <thead>
                 <tr>
                   <th>Part Number</th>
@@ -243,7 +244,7 @@ export default async function SearchPage({ searchParams }) {
               <tbody>
                 {products.map(product => (
                   <tr key={product.partNumber}>
-                    <td className="part-number">
+                    <td data-label="Part" className="part-number">
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <ProductIcon product={product} size={28} />
                         <Link href={productPath(product.partNumber, product.manufacturer)}>
@@ -251,31 +252,31 @@ export default async function SearchPage({ searchParams }) {
                         </Link>
                       </div>
                     </td>
-                    <td><HighlightText text={product.manufacturer} query={query} /></td>
-                    <td>
+                    <td data-label="Manufacturer"><HighlightText text={product.manufacturer} query={query} /></td>
+                    <td data-label="Category">
                       {product.category ? (
-                        <Link href={`/category/${product.category.slug}`} style={{ color: 'var(--color-text-secondary)' }}>
+                        <Link href={`/category/${product.category.slug}`} prefetch={false} style={{ color: 'var(--color-text-secondary)' }}>
                           {product.category.name}
                         </Link>
                       ) : '—'}
                     </td>
-                    <td style={{ maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {product.description}
+                    <td data-label="Description" style={{ maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {formatListingDescription(product)}
                     </td>
-                    <td>
+                    <td data-label="Availability">
                       <span className={hasConfirmedStock(product) ? 'text-success' : 'text-muted'}>
                         {getAvailabilityText(product)}
                       </span>
                     </td>
-                    <td style={{ fontWeight: 600 }}>
-                      {product.minPrice ? `$${product.minPrice.toFixed(product.minPrice < 1 ? 4 : 2)}` : 'RFQ'}
+                    <td data-label="Price" style={{ fontWeight: 600 }}>
+                      {'RFQ'}
                     </td>
-                    <td>
-                      <span className={`badge ${getStatusInfo(product.status).badgeClass}`}>
-                        {getStatusInfo(product.status).short}
+                    <td data-label="Lifecycle">
+                      <span className={`badge ${getStatusInfo(product.status, product).badgeClass}`}>
+                        {getStatusInfo(product.status, product).short}
                       </span>
                     </td>
-                    <td>
+                    <td className="catalog-row-action">
                       <AddToRfqButton
                         partNumber={product.partNumber}
                         manufacturer={product.manufacturer}
@@ -289,26 +290,35 @@ export default async function SearchPage({ searchParams }) {
           </div>
 
           {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="pagination">
-              {page > 1 && (
-                <Link href={`/search?q=${encodeURIComponent(query)}&page=${page - 1}&sort=${sort}&order=${order}`} className="pagination-btn" rel="nofollow">← Prev</Link>
-              )}
-              {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                const p = i + Math.max(1, page - 2);
-                if (p > totalPages) return null;
-                return (
-                  <Link key={p} href={`/search?q=${encodeURIComponent(query)}&page=${p}&sort=${sort}&order=${order}`}
-                    className={`pagination-btn ${p === page ? 'active' : ''}`} rel="nofollow">
-                    {p}
-                  </Link>
-                );
-              })}
-              {page < totalPages && (
-                <Link href={`/search?q=${encodeURIComponent(query)}&page=${page + 1}&sort=${sort}&order=${order}`} className="pagination-btn" rel="nofollow">Next →</Link>
-              )}
-            </div>
-          )}
+          {totalPages > 1 && (() => {
+            const buildSearchUrl = (p) => {
+              const params = new URLSearchParams({ q: query });
+              if (p > 1) params.set('page', String(p));
+              if (sort !== 'partNumber') params.set('sort', sort);
+              if (order !== 'asc') params.set('order', order);
+              return `/search?${params}`;
+            };
+            return (
+              <div className="pagination">
+                {page > 1 && (
+                  <Link href={buildSearchUrl(page - 1)} className="pagination-btn" rel="nofollow">← Prev</Link>
+                )}
+                {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+                  const p = i + Math.max(1, page - 2);
+                  if (p > totalPages) return null;
+                  return (
+                    <Link key={p} href={buildSearchUrl(p)}
+                      className={`pagination-btn ${p === page ? 'active' : ''}`} rel="nofollow">
+                      {p}
+                    </Link>
+                  );
+                })}
+                {page < totalPages && (
+                  <Link href={buildSearchUrl(page + 1)} className="pagination-btn" rel="nofollow">Next →</Link>
+                )}
+              </div>
+            );
+          })()}
         </>
       )}
 
@@ -320,7 +330,7 @@ export default async function SearchPage({ searchParams }) {
             <>
               <h3>No more results on this page</h3>
               <p>Page {page} is past the last matching row for &quot;{query}&quot;.</p>
-              <div style={{ display: 'flex', gap: 'var(--space-md)', marginTop: 'var(--space-lg)' }}>
+              <div className="search-result-actions">
                 <Link href={`/search?q=${encodeURIComponent(query)}`} className="btn btn-primary">
                   Back to first page
                 </Link>
@@ -330,8 +340,8 @@ export default async function SearchPage({ searchParams }) {
             <>
               <h3>No Results Found</h3>
               <p>We couldn&apos;t find &quot;{query}&quot; in our inventory. But we can source it for you!</p>
-              <div style={{ display: 'flex', gap: 'var(--space-md)', marginTop: 'var(--space-lg)' }}>
-                <Link href={`/rfq?part=${encodeURIComponent(query)}`} className="btn btn-primary">
+              <div className="search-result-actions">
+                <Link href={`/rfq?part=${encodeURIComponent(query)}`} rel="nofollow" className="btn btn-primary">
                   Submit RFQ for &quot;{query}&quot;
                 </Link>
                 <Link href="/" className="btn btn-secondary">Back to Home</Link>

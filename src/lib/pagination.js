@@ -26,7 +26,32 @@
  *    linked changes.
  */
 
-const LISTING_MAX_PAGES = 6000;
+const LISTING_MAX_PAGES = 19999;
+
+// Category listings are the expensive path: an L1 category can span many
+// categoryIds and supports several database sort orders. Keep its public
+// pagination bounded independently from manufacturer listings so hostile
+// offsets cannot amplify one request into a large PostgreSQL sort. Product
+// detail discovery remains covered by the product sitemap.
+const CATEGORY_MAX_PAGES = 19999;
+
+/**
+ * Parse a public listing page without accepting alternate spellings such as
+ * ?page=01, ?page=2foo, decimals, arrays, or negative values. Those URLs used
+ * to render the same content as a canonical page and created an effectively
+ * unbounded duplicate-URL surface for crawlers.
+ *
+ * An omitted parameter is the canonical first page. `null` means the caller
+ * should return a real 404 before issuing an offset query.
+ */
+function parseListingPage(raw, max = Number.MAX_SAFE_INTEGER) {
+  if (raw === undefined) return 1;
+  if (typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw)) return null;
+
+  const page = Number(raw);
+  if (!Number.isSafeInteger(page) || page > max) return null;
+  return page;
+}
 
 /**
  * Page numbers to render, with '…' markers where the sequence skips.
@@ -41,6 +66,8 @@ function buildPageList(current, total) {
   for (const step of [10, 100, 1000]) {
     wanted.add(current - step);
     wanted.add(current + step);
+    const base = Math.floor((current - 1) / (step * 10)) * step * 10;
+    for (let digit = 0; digit < 10; digit++) wanted.add(base + digit * step + 1);
   }
 
   const pages = [...wanted]
@@ -55,4 +82,4 @@ function buildPageList(current, total) {
   return out;
 }
 
-export { LISTING_MAX_PAGES, buildPageList };
+export { CATEGORY_MAX_PAGES, LISTING_MAX_PAGES, buildPageList, parseListingPage };

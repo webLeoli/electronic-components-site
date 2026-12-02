@@ -1,16 +1,40 @@
+import { cache } from 'react';
 import prisma from '@/lib/db';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { SITE_NAME, SITE_URL } from '@/lib/seo';
 import { getBlogCoverAlt, getBlogCoverImage, getBlogCoverMobileImage, getBlogCoverTheme } from '@/lib/blog-cover';
+import { parseListingPage } from '@/lib/pagination';
 import './blog.css';
 
 export const revalidate = 3600;
 
+// Deduplicate category lookup across generateMetadata and the page component.
+const getCategory = cache(async (slug) => {
+  return prisma.blogCategory.findUnique({ where: { slug } });
+});
+
+const getBlogCount = cache(async (categoryId) => {
+  return prisma.blogPost.count({
+    where: categoryId ? { status: 'published', categoryId } : { status: 'published' },
+  });
+});
+
 export async function generateMetadata({ searchParams }) {
   const sp = await searchParams;
-  const page = Math.max(1, parseInt(sp?.page) || 1);
+  const page = parseListingPage(sp?.page);
+  if (page === null) return { title: 'Page Not Found', robots: { index: false, follow: false } };
   const categorySlug = typeof sp?.category === 'string' ? sp.category : '';
+
+  const category = categorySlug ? await getCategory(categorySlug) : null;
+  if (categorySlug && !category) {
+    return { title: 'Category Not Found', robots: { index: false, follow: false } };
+  }
+  const totalPosts = await getBlogCount(category?.id || null);
+  const totalPages = Math.ceil(totalPosts / 12);
+  if ((totalPosts === 0 && (page > 1 || categorySlug)) || (page > 1 && page > totalPages)) {
+    return { title: 'Page Not Found', robots: { index: false, follow: false } };
+  }
 
   // Self-canonical including the active category. Folding /blog?page=2&category=fpga
   // onto /blog?page=2 told Google two different post lists were the same URL.
@@ -18,15 +42,24 @@ export async function generateMetadata({ searchParams }) {
   if (categorySlug) qs.set('category', categorySlug);
   if (page > 1) qs.set('page', String(page));
   const canonicalUrl = qs.toString() ? `${SITE_URL}/blog?${qs}` : `${SITE_URL}/blog`;
-  const title = page > 1 ? `Technical Articles & Guides - Page ${page}` : 'Technical Articles & Guides';
+
+  // Category pages carry their own title/description. With the generic ones,
+  // every /blog?category=* URL had identical metadata — duplicate titles for
+  // what canonicals declare to be distinct pages.
+  const baseTitle = category ? `${category.name} - Articles & Guides` : 'Technical Articles & Guides';
+  const title = page > 1 ? `${baseTitle} - Page ${page}` : baseTitle;
+  const description = category
+    ? `${category.name} articles: expert sourcing guides, cross-references, and technical deep dives for electronic components engineers and buyers.`
+    : 'Expert guides, product comparisons, and technical articles about FPGAs, MCUs, and electronic components. Stay updated with industry knowledge.';
 
   return {
     title,
-    description: 'Expert guides, product comparisons, and technical articles about FPGAs, MCUs, and electronic components. Stay updated with industry knowledge.',
+    description,
     alternates: { canonical: canonicalUrl },
+    ...(categorySlug || page > 1 ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       title: `${title} | ${SITE_NAME}`,
-      description: 'Expert guides, product comparisons, and technical articles about FPGAs, MCUs, and electronic components.',
+      description,
       url: canonicalUrl,
       siteName: SITE_NAME,
       type: 'website',
@@ -35,7 +68,7 @@ export async function generateMetadata({ searchParams }) {
     twitter: {
       card: 'summary_large_image',
       title: `${title} | ${SITE_NAME}`,
-      description: 'Expert guides, product comparisons, and technical articles about FPGAs, MCUs, and electronic components.',
+      description,
       images: [`${SITE_URL}/og-image.png`],
     },
   };
@@ -43,17 +76,19 @@ export async function generateMetadata({ searchParams }) {
 
 export default async function BlogPage({ searchParams }) {
   const sp = await searchParams;
-  const page = Math.max(1, parseInt(sp?.page) || 1);
+  const page = parseListingPage(sp?.page);
+  if (page === null) notFound();
   const categorySlug = sp?.category || '';
   const limit = 12;
 
   const where = { status: 'published' };
+  let activeCategory = null;
   if (categorySlug) {
-    const cat = await prisma.blogCategory.findUnique({ where: { slug: categorySlug } });
+    activeCategory = await getCategory(categorySlug);
     // Unknown category must 404: silently listing ALL posts under
     // /blog?category=bogus duplicates /blog on an infinite URL space.
-    if (!cat) notFound();
-    where.categoryId = cat.id;
+    if (!activeCategory) notFound();
+    where.categoryId = activeCategory.id;
   }
 
   const [posts, total, categories] = await Promise.all([
@@ -66,7 +101,7 @@ export default async function BlogPage({ searchParams }) {
         coverImage: true, tags: true, readingTime: true, publishedAt: true,
         category: { select: { name: true, slug: true } },
       },
-      orderBy: { publishedAt: 'desc' },
+      orderBy: [{ publishedAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
       skip: (page - 1) * limit,
       take: limit,
     }),
@@ -79,8 +114,11 @@ export default async function BlogPage({ searchParams }) {
 
   const totalPages = Math.ceil(total / limit);
 
-  // A page past the end must 404, not render an indexable empty state.
-  if (page > 1 && posts.length === 0) notFound();
+  // A page past the end must 404, not render an indexable empty state. Same
+  // for a category with no published posts yet: its tab isn't rendered below,
+  // so the URL is only reachable by guessing, and indexing an empty list page
+  // is pure thin content. It comes alive once its first post publishes.
+  if (posts.length === 0 && (page > 1 || categorySlug)) notFound();
 
   const listQs = new URLSearchParams();
   if (categorySlug) listQs.set('category', categorySlug);
@@ -90,7 +128,7 @@ export default async function BlogPage({ searchParams }) {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: `Technical Articles | ${SITE_NAME}`,
+    name: activeCategory ? `${activeCategory.name} Articles & Guides | ${SITE_NAME}` : `Technical Articles | ${SITE_NAME}`,
     url: listUrl,
     description: 'Expert guides, product comparisons, and technical articles about FPGAs, MCUs, and electronic components.',
   };
@@ -100,7 +138,12 @@ export default async function BlogPage({ searchParams }) {
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL },
-      { '@type': 'ListItem', position: 2, name: 'Technical Articles' },
+      ...(activeCategory
+        ? [
+            { '@type': 'ListItem', position: 2, name: 'Technical Articles', item: `${SITE_URL}/blog` },
+            { '@type': 'ListItem', position: 3, name: activeCategory.name },
+          ]
+        : [{ '@type': 'ListItem', position: 2, name: 'Technical Articles' }]),
     ],
   };
 
@@ -112,7 +155,7 @@ export default async function BlogPage({ searchParams }) {
         <div className="container">
           <div className="blog-hero">
             <span className="blog-hero-kicker">FPGACenter Knowledge Base</span>
-            <h1>Technical Articles & Guides</h1>
+            <h1>{activeCategory ? `${activeCategory.name} Articles & Guides` : 'Technical Articles & Guides'}</h1>
             <p>Lifecycle, FPGA/CPLD sourcing, quality inspection, and procurement guides for hard-to-find components.</p>
           </div>
 

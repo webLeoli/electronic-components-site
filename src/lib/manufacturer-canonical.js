@@ -360,6 +360,7 @@ const EMPTY_BRAND_SHELLS = [
   'Harting',
   'Hirose',
   'HiSilicon',
+  'Intel/Altera',
   'JAE Electronics',
   'LoRa Alliance',
   'MediaTek',
@@ -397,3 +398,18 @@ export {
   isAliasSpelling,
   isDistributorBrand,
 };
+
+// Generic retired-brand rules run in Proxy after explicit catalogue redirects,
+// so a specific PN/manufacturer correction cannot be intercepted first.
+export function retiredManufacturerSlugs() {
+  const map = {};
+  const pairs = [
+    ...Object.entries(MANUFACTURER_ALIAS_GROUPS).flatMap(([canonical, aliases]) => aliases.map(alias => [manufacturerSlug(alias), canonical])),
+    ...Object.entries(LEGACY_BRAND_SLUGS),
+  ];
+  for (const [oldSlug, canonical] of pairs) {
+    const nextSlug = manufacturerSlug(canonical);
+    if (oldSlug && oldSlug !== nextSlug) map[oldSlug] = nextSlug;
+  }
+  return map;
+}

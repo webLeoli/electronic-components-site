@@ -3,7 +3,7 @@ import { apiError } from '@/lib/api-error';
 import prisma from '@/lib/db';
 import { requireAuth, requireEditor } from '@/lib/admin-auth';
 import { computeQualityScore, TIERS } from '@/lib/quality-score';
-import { getIndexingPolicy, isScoreIndexable, setIndexingPolicy } from '@/lib/indexing-policy';
+import { getIndexingPolicy, isProductIndexable, isScoreIndexable, setIndexingPolicy } from '@/lib/indexing-policy';
 import { revalidateAllProducts, revalidateProduct } from '@/lib/revalidate';
 
 /**
@@ -147,7 +147,7 @@ export async function POST(request) {
 
         const updates = products.map(p => {
           const result = computeQualityScore(p);
-          const indexableFlag = isScoreIndexable(result.score, policy);
+          const indexableFlag = isProductIndexable({ ...p, qualityScore: result.score }, policy);
           if (indexableFlag) indexed++;
           processed++;
           return prisma.product.update({
@@ -179,6 +179,15 @@ export async function POST(request) {
 
     // --- Action: enable indexing by threshold ---
     if (action === 'enable_tier') {
+      const cohortActive = await prisma.adminSetting.findUnique({
+        where: { key: 'seo_cohort_policy_active' },
+        select: { value: true },
+      });
+      if (cohortActive?.value === 'true') {
+        return NextResponse.json({
+          error: 'The Search-driven cohort policy is active. A global tier switch would discard FPGA and GSC protection; use the cohort rollout script.',
+        }, { status: 409 });
+      }
       const currentPolicy = await getIndexingPolicy();
       const minScore = threshold ?? currentPolicy.threshold;
       await setIndexingPolicy({ threshold: minScore, disabled: false });
@@ -271,7 +280,7 @@ export async function PUT(request) {
 
     const product = await prisma.product.update({
       where: { id: productId },
-      data: { indexable: !!forceIndexable },
+      data: { indexable: !!forceIndexable, indexOverride: !!forceIndexable },
     });
 
     revalidateProduct(product.partNumber, product.manufacturer);

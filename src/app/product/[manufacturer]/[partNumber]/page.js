@@ -1,9 +1,11 @@
+import { findComparison } from '@/data/stratix-comparisons';
 import { cache } from 'react';
 import prisma from '@/lib/db';
 import {
   generateProductMeta,
   generateProductJsonLd,
   generateBreadcrumbJsonLd,
+  resolveEffectiveProduct,
   productPath,
   SITE_NAME,
   SITE_URL,
@@ -13,31 +15,22 @@ import {
 } from '@/lib/seo';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
+import { headers } from 'next/headers';
 import AddToRfqButton from '@/components/AddToRfqButton';
 import ProductQuantityActions from '@/components/ProductQuantityActions';
 import ProductImage, { ProductIcon } from '@/components/ProductImage';
 import { FALLBACK_PARTS } from '@/lib/fallbacks';
 import { getStatusInfo } from '@/lib/product-status';
 import { getProductMemoryCached } from '@/lib/product-memory-cache';
-import { isDistributorBrand, manufacturerSlug as slugifyManufacturer } from '@/lib/manufacturer-canonical';
+import { isDistributorBrand, canonicalNamesForQuery, manufacturerSlug as slugifyManufacturer } from '@/lib/manufacturer-canonical';
+import { getCoreProductSeo } from '@/data/core-product-seo';
+import { rfqProduct, lifecyclePresentation, safeDecode, formatListingDescription } from '@/lib/catalog-policy';
+import { getVerifiedPartDecode } from '@/lib/product-seo-copy';
+import { getBaseDeviceForPart } from '@/lib/fpga-base-devices';
+import { normalizeSpecEntries, extractHighlightSpecs } from '@/lib/spec-normalizer';
+import { getContextualGuides } from '@/lib/editorial-guides';
+import { resolveServerDatasheet } from '@/lib/datasheet-resolver';
 import { formatInt } from '@/lib/text';
-
-/**
- * Spec entries that actually carry a value.
- *
- * Supplier feeds ship a fixed key set and fill the unknown ones with "-", so a
- * raw Object.entries() gives rows like "Operating Temperature: -". Both the
- * generated prose and the rendered spec table have to skip those: a table of
- * dashes makes a page look specified when it is not, which is the same signal
- * lib/quality-score.js stopped paying for. Shared so the two can never disagree
- * about what counts as a real value.
- */
-function meaningfulSpecEntries(specs) {
-  return Object.entries(specs || {}).filter(([, v]) => {
-    const val = String(v ?? '').trim();
-    return val && val !== '-' && val !== '—' && val !== 'N/A' && val !== 'n/a' && val !== 'TBD';
-  });
-}
 
 // --- Rich Description Generator ---
 // Builds multi-paragraph description from product data instead of generic one-liner
@@ -55,27 +48,15 @@ function generateRichDescription(product, specs) {
   let intro = `The ${product.partNumber} is listed under ${cat}`;
   if (parentCat) intro += ` in the ${parentCat} family`;
   intro += isReseller ? ` supplied by ${mfr}.` : ` manufactured by ${mfr}.`;
-  if (product.status === 'active') {
-    intro += ' This component is currently in active production.';
-  } else if (product.status === 'obsolete') {
-    intro += isReseller
-      ? ` This part is obsolete at the original manufacturer; ${SITE_NAME} can quote verified sourcing options through qualified specialty channels.`
-      : ` This part has been marked as obsolete by ${mfr}; ${SITE_NAME} can quote verified sourcing options through qualified specialty channels.`;
-  } else if (product.status === 'eol') {
-    intro += ` This component has reached End of Life status. ${SITE_NAME} specializes in sourcing EOL parts with full traceability and quality assurance.`;
-  } else if (product.status === 'lastbuy') {
-    intro += isReseller
-      ? ` This part is in a last-time-buy window at the original manufacturer, so remaining supply is finite; ${SITE_NAME} can quote against current availability and advise on alternates.`
-      : ` ${mfr} has placed this part in its last-time-buy window, so remaining supply is finite; ${SITE_NAME} can quote against current availability and advise on alternates.`;
-  }
+  const lifecycle = lifecyclePresentation(product);
+  if (lifecycle.text) intro += ` ${lifecycle.text}.`;
+  if (product.engineeringSample) intro += ' Engineering Sample (ES) – not production qualified.';
   parts.push(intro);
 
-  // Para 2: Key specs summary (dynamically from specs JSON).
-  const specEntries = meaningfulSpecEntries(specs);
-  if (specEntries.length > 0) {
-    const highlights = specEntries.slice(0, 5).map(([k, v]) =>
-      `${k.replace(/([A-Z])/g, ' $1').trim()}: ${v}`
-    ).join(', ');
+  // Para 2: Key electrical & functional specs summary (never compliance/packaging boilerplate).
+  const highlightSpecs = extractHighlightSpecs(specs, 5);
+  if (highlightSpecs.length > 0) {
+    const highlights = highlightSpecs.map(([k, v]) => `${k}: ${v}`).join(', ');
     parts.push(`Key specifications include ${highlights}.`);
   }
 
@@ -88,112 +69,82 @@ function generateRichDescription(product, specs) {
     parts.push(pkgInfo);
   }
 
-  // Para 4: Availability
-  if (hasConfirmedStock(product)) {
-    const moqNote = !product.moq || product.moq <= 1
-      ? 'with no minimum order quantity'
-      : `with a minimum order of ${product.moq} units`;
-    parts.push(`${SITE_NAME} currently has ${formatInt(product.stock)} units of ${product.partNumber} in stock, available for immediate shipment ${moqNote}.`);
-  } else if (product.status === 'obsolete' || product.status === 'eol' || product.status === 'nrnd') {
-    parts.push(`Submit an RFQ for ${product.partNumber}; ${SITE_NAME} will verify availability, provenance, lead time, and pricing before confirming supply.`);
-  } else {
-    parts.push(`Contact ${SITE_NAME} for availability and lead time on ${product.partNumber}. We can source this part through our global network of authorized distributors.`);
-  }
+  parts.push(`Request a quote for ${product.partNumber}; availability, lead time, provenance and commercial terms are verified before supply is confirmed.`);
 
   return parts;
 }
 
-// --- Application Area Mapping ---
-// Maps category names to relevant application domains (like FPGAKey's "Application Field")
-const APPLICATION_AREA_MAP = {
-  'FPGA': ['5G & Telecommunications', 'Artificial Intelligence', 'Data Center & Cloud', 'Aerospace & Defense', 'Industrial Automation'],
-  'Embedded': ['IoT & Smart Devices', 'Industrial Control', 'Automotive Electronics', 'Consumer Electronics', 'Medical Devices'],
-  'Microcontroller': ['IoT & Smart Devices', 'Consumer Electronics', 'Industrial Automation', 'Automotive Electronics', 'Wearable Technology'],
-  'Memory': ['Data Center & Cloud', 'Consumer Electronics', 'Automotive Electronics', 'Networking Equipment', 'Industrial Computing'],
-  'Power': ['Automotive Electronics', 'Industrial Automation', 'Telecommunications', 'Consumer Electronics', 'Renewable Energy'],
-  'Analog': ['Instrumentation', 'Medical Devices', 'Audio & Video', 'Automotive Electronics', 'Industrial Control'],
-  'Logic': ['Consumer Electronics', 'Industrial Control', 'Telecommunications', 'Computing', 'Automotive Electronics'],
-  'Interface': ['Networking Equipment', 'Industrial Automation', 'Telecommunications', 'Data Center & Cloud', 'Consumer Electronics'],
-  'Sensor': ['IoT & Smart Devices', 'Automotive Electronics', 'Medical Devices', 'Industrial Automation', 'Consumer Electronics'],
-  'Wireless': ['IoT & Smart Devices', '5G & Telecommunications', 'Consumer Electronics', 'Automotive Electronics', 'Smart Home'],
+// Walk the composite B-tree index ((manufacturer, partNumber) or
+// (categoryId, partNumber)) to link each indexable SKU to its immediate
+// ordering-code neighbors instead of funneling every page in a category/brand
+// into the same 6 static rows. Wraps around from the start of the index when
+// the current part sits near the end of the alphabetical sequence.
+const ADJACENT_PRODUCT_SELECT = {
+  partNumber: true,
+  manufacturer: true,
+  description: true,
+  packageType: true,
+  stock: true,
+  minPrice: true,
+  status: true,
+  lifecycle: true,
+  lifecycleConfidence: true,
+  engineeringSample: true,
+  imageUrl: true,
+  category: { select: { name: true } },
 };
 
-function getApplicationAreas(categoryName, parentCategoryName) {
-  const name = (parentCategoryName || categoryName || '').toLowerCase();
-  for (const [key, areas] of Object.entries(APPLICATION_AREA_MAP)) {
-    if (name.includes(key.toLowerCase())) return areas;
-  }
-  // Default applications for any electronic component
-  return ['Industrial Automation', 'Consumer Electronics', 'Telecommunications', 'Automotive Electronics', 'IoT & Smart Devices'];
-}
-
-// --- Product FAQ Generator ---
-// Creates genuinely unique FAQ from real product data (not templated spam)
-function generateProductFAQ(product, specs) {
-  const faqs = [];
-  const mfr = product.manufacturer || 'the manufacturer';
-
-  // Q1: Availability (always unique per product due to stock count)
-  if (hasConfirmedStock(product)) {
-    faqs.push({
-      q: `Is the ${product.partNumber} in stock and ready to ship?`,
-      a: `Yes, ${SITE_NAME} currently lists ${formatInt(product.stock)} units of ${product.partNumber}. Submit an RFQ to confirm ship date, date code, and lead time.`,
-    });
-  } else if (product.status === 'obsolete' || product.status === 'eol' || product.status === 'nrnd') {
-    faqs.push({
-      q: `Can ${SITE_NAME} source the ${product.partNumber}?`,
-      a: `Yes. ${SITE_NAME} can quote ${product.partNumber} through qualified specialty sourcing channels. Availability, lead time, provenance, and pricing are verified before an order is confirmed.`,
-    });
-  } else {
-    faqs.push({
-      q: `Can I still purchase the ${product.partNumber}?`,
-      a: `While ${product.partNumber} is currently showing limited availability, ${SITE_NAME} can source this part through our global network of qualified suppliers. Submit an RFQ for lead time and pricing.`,
-    });
-  }
-
-  // Q2: Package info (only if data exists)
-  if (product.packageType) {
-    faqs.push({
-      q: `What package type is the ${product.partNumber} available in?`,
-      a: `The ${product.partNumber} by ${mfr} is available in a ${product.packageType} package${product.mountType ? ` with ${product.mountType.toLowerCase()} mounting configuration` : ''}. All parts are original and shipped in manufacturer-standard packaging.`,
-    });
-  }
-
-  // Q3: Lifecycle-specific (unique by status)
-  if (product.status === 'obsolete' || product.status === 'eol') {
-    const statusLabel = product.status === 'obsolete' ? 'obsolete' : 'end-of-life';
-    faqs.push({
-      q: `The ${product.partNumber} is marked as ${statusLabel}. Are the parts genuine?`,
-      a: `All ${product.partNumber} units sourced by ${SITE_NAME} are reviewed for originality, lot condition, and documentation before shipment. We use IDEA-STD-1010-aligned inspection practices for specialty-channel supply. ${statusLabel === 'obsolete' ? 'We specialize in obsolete part sourcing and verify availability before confirming supply.' : ''}`,
-    });
-  }
-
-  // Q4: Pricing (only if price exists). No invented tier structure here — the
-  // visible tier table is labelled an estimate; a FAQPage answer is not.
-  if (product.minPrice > 0) {
-    faqs.push({
-      q: `What is the pricing for ${product.partNumber}?`,
-      a: `Unit pricing for ${product.partNumber} starts at $${product.minPrice.toFixed(product.minPrice < 1 ? 4 : 2)}. Volume pricing depends on quantity and market availability — submit an RFQ for a firm quote.`,
-    });
-  }
-
-  return faqs;
+async function fetchAdjacentIndexableProducts(scopeWhere, currentPartNumber, takeCount = 6) {
+  const baseWhere = {
+    ...scopeWhere,
+    duplicateOfId: null,
+    catalogState: 'active',
+    indexable: true,
+  };
+  const after = await prisma.product.findMany({
+    where: { ...baseWhere, partNumber: { gt: currentPartNumber } },
+    select: ADJACENT_PRODUCT_SELECT,
+    orderBy: { partNumber: 'asc' },
+    take: takeCount,
+  });
+  if (after.length >= takeCount) return after;
+  const wrap = await prisma.product.findMany({
+    where: { ...baseWhere, partNumber: { lt: currentPartNumber } },
+    select: ADJACENT_PRODUCT_SELECT,
+    orderBy: { partNumber: 'asc' },
+    take: takeCount - after.length,
+  });
+  return [...after, ...wrap];
 }
 
 // React cache() deduplicates metadata/page work within one render. The bounded
 // process cache additionally protects Postgres from repeated crawler traffic
 // without creating per-product files on disk.
-const getProduct = cache((partNumber) => getProductMemoryCached(`product:${partNumber}`, async () => {
-  const product = await prisma.product.findUnique({
-    where: { partNumber },
+const getProduct = cache((partNumber, manufacturer) => getProductMemoryCached(`product:${manufacturer}:${partNumber}`, async () => {
+  const maker = await prisma.manufacturer.findUnique({ where: { slug: manufacturer }, select: { name: true } });
+  let product = maker ? await prisma.product.findFirst({
+    where: { partNumber, ...(maker ? { manufacturer: { in: [maker.name, ...canonicalNamesForQuery(maker.name)] } } : {}) },
+    orderBy: [{ duplicateOfId: 'asc' }, { id: 'asc' }],
     include: { category: { include: { parent: true } } },
-  });
+  }) : null;
+  if (!product) {
+    const canonicalRows = await prisma.product.findMany({
+      where: { partNumber, catalogState: 'active', duplicateOfId: null }, take: 2,
+      include: { category: { include: { parent: true } } },
+    });
+    if (canonicalRows.length === 1) product = canonicalRows[0];
+    else if (canonicalRows.length === 0) {
+      const legacyRows = await prisma.product.findMany({ where: { partNumber }, take: 2,
+        include: { category: { include: { parent: true } } } });
+      if (legacyRows.length === 1) product = legacyRows[0];
+    }
+  }
   if (product) return product;
   const fallback = FALLBACK_PARTS.find(p => p.partNumber === partNumber);
   return fallback ? {
     ...fallback,
     id: 0,
-    description: `${fallback.partNumber} by ${fallback.manufacturer}. High quality electronic component in stock.`,
+    description: `${fallback.partNumber} by ${fallback.manufacturer}. Electronic component. Request a quote.`,
     packageType: 'Tape & Reel (TR)',
     mountType: 'Surface Mount',
     moq: 1,
@@ -212,6 +163,21 @@ const getCanonicalPart = cache((id) => getProductMemoryCached(`canonical:${id}`,
   })
 ));
 
+const getRequestedProduct = cache(async (partNumber, manufacturer) => {
+  // Next 16 decodes route params. Try the literal value before a compatibility
+  // fallback, otherwise a genuine PN containing "%2F" would be decoded twice.
+  const literal = await getProduct(partNumber, manufacturer);
+  if (literal) return rfqProduct(literal);
+  const decoded = safeDecode(partNumber);
+  const decodedAgain = safeDecode(decoded);
+  const candidates = [...new Set([decoded, decodedAgain, partNumber.replace(/\+/g, ' '), decoded.replace(/\+/g, ' '), decodedAgain.replace(/\+/g, ' ')])].filter(pn => pn !== partNumber);
+  for (const candidate of candidates) {
+    const product = await getProduct(candidate, manufacturer);
+    if (product) return rfqProduct(product);
+  }
+  return null;
+});
+
 // Product URLs are heavily crawled. Self-hosted ISR keeps every generated
 // HTML/RSC artifact on disk even after the revalidation window expires, so a
 // 700K-product catalogue eventually fills the server. Render on demand instead:
@@ -223,20 +189,27 @@ export const revalidate = 0;
 // Dynamic metadata for SEO — uses cached getProduct()
 export async function generateMetadata({ params }) {
   try {
-    const { partNumber } = await params;
-    const product = await getProduct(decodeURIComponent(partNumber));
-    if (!product) return { title: 'Product Not Found' };
+    const { partNumber, manufacturer } = await params;
+    const product = await getRequestedProduct(partNumber, manufacturer);
+    if (!product || product.catalogState === 'deleted') {
+      return { title: 'Product Not Found', robots: { index: false, follow: false } };
+    }
     const meta = generateProductMeta(product);
 
-    // Quality gate: use pre-computed indexable flag from the quality scoring system.
-    // Scores are computed by scripts/compute-quality-scores.mjs and stored in DB.
-    if (!product.indexable) {
+    // Quality gate: use pre-computed indexable flag from the quality scoring system,
+    // while keeping curated core parts indexable unless flagged as Stratix V.
+    // Partial/invalid part-number syntax rows omit technical specs, so keep them
+    // noindex unless explicitly overridden.
+    const curatedSeo = !/Stratix V/.test(product.catalogFamily || '') ? getCoreProductSeo(product) : null;
+    if (['invalid', 'partial'].includes(product.pnSyntax) && product.indexOverride !== true) {
+      meta.robots = { index: false, follow: true };
+    } else if (!product.indexable && !curatedSeo) {
       meta.robots = { index: false, follow: true };
     }
 
     return meta;
   } catch {
-    return { title: 'Product Not Found' };
+    return { title: 'Product Not Found', robots: { index: false, follow: false } };
   }
 }
 
@@ -252,28 +225,21 @@ function parseSpecs(specsStr) {
 // Helper: status display. Backed by lib/product-status so the badge here, the
 // category/search tables, and the JSON-LD lifecycle property can never disagree
 // about what a status means.
-function StatusBadge({ status }) {
-  const info = getStatusInfo(status);
+function StatusBadge({ product }) {
+  if (lifecyclePresentation(product).status === null) return null;
+  const info = getStatusInfo(product.status, product);
   return <span className={`badge ${info.badgeClass}`}>{info.label}</span>;
-}
-
-// Price tier simulation
-function getPriceTiers(basePrice) {
-  if (!basePrice || basePrice <= 0) return [];
-  return [
-    { qty: '1+', price: basePrice },
-    { qty: '10+', price: +(basePrice * 0.92).toFixed(4) },
-    { qty: '100+', price: +(basePrice * 0.82).toFixed(4) },
-    { qty: '500+', price: +(basePrice * 0.72).toFixed(4) },
-    { qty: '1000+', price: +(basePrice * 0.65).toFixed(4) },
-    { qty: '5000+', price: +(basePrice * 0.58).toFixed(4) },
-  ];
 }
 
 export default async function ProductPage({ params }) {
   const { manufacturer, partNumber } = await params;
-  const product = await getProduct(decodeURIComponent(partNumber));
+  const product = await getRequestedProduct(partNumber, manufacturer);
 
+  if (product?.catalogState === 'deleted') {
+    const redirect = await prisma.catalogRedirect.findUnique({ where: { oldPath: productPath(product.partNumber, product.manufacturer) } });
+    if (redirect) permanentRedirect(redirect.newPath);
+    notFound();
+  }
   if (!product) {
     notFound();
   }
@@ -289,19 +255,25 @@ export default async function ProductPage({ params }) {
   }
 
   // Canonicalize the manufacturer URL segment. The page resolves purely by
-  // (unique) partNumber, so any manufacturer slug would otherwise return 200
+  // manufacturer + partNumber; fallback/legacy brand spellings still need canonicalization
   // and create duplicate-content URLs. Redirect mismatches to the canonical
   // path (308) instead of relying on the canonical tag alone.
   const canonicalPath = productPath(product.partNumber, product.manufacturer);
+  const originalPath = (await headers()).get('x-catalog-original-path');
+  if (originalPath && originalPath !== canonicalPath) permanentRedirect(canonicalPath);
   const canonicalMfrSlug = canonicalPath.split('/')[2];
   if (decodeURIComponent(manufacturer).toLowerCase() !== canonicalMfrSlug) {
     permanentRedirect(canonicalPath);
   }
 
-  const specs = parseSpecs(product.specs);
-  // Placeholder rows are dropped before rendering — see meaningfulSpecEntries.
-  const specEntries = meaningfulSpecEntries(specs);
-  const priceTiers = getPriceTiers(product.minPrice);
+  const comparison = findComparison(product.partNumber, canonicalMfrSlug);
+  const isStratixV = /Stratix V/.test(product.catalogFamily || '');
+  const specs = isStratixV || ['invalid', 'partial'].includes(product.pnSyntax) ? {} : parseSpecs(product.specs);
+  const pilot = product.catalogContent?.state === 'approved' ? product.catalogContent : null;
+  const curatedSeo = isStratixV ? null : getCoreProductSeo(product);
+  const displayProduct = resolveEffectiveProduct(product, curatedSeo);
+  // Placeholder, competitor-scrape, and duplicate status rows are normalized before rendering.
+  const specEntries = normalizeSpecEntries(specs);
   const availabilityTone = getAvailabilityTone(product);
   const availabilityColor = availabilityTone === 'success'
     ? 'var(--color-success)'
@@ -310,10 +282,10 @@ export default async function ProductPage({ params }) {
       : 'var(--color-text-muted)';
   const availabilityDot = availabilityTone === 'success' ? 'in-stock' : 'obsolete';
 
-  // Shared category/manufacturer candidates keep the cache cardinality small:
-  // many product pages reuse the same bounded entries.
+  // Adjacent part-number rings distribute internal link equity evenly across
+  // all indexable SKUs and surface real speed/package/temperature siblings
+  // (e.g. XC7A100T-1CSG324C -> -1CSG324I, -1FGG484C) via indexed B-tree scans.
   const [manufacturerRecord, relatedCandidates, sameManufacturerCandidates] = await Promise.all([
-    // Lookup manufacturer slug from DB
     product.manufacturer
       ? getProductMemoryCached(`manufacturer:${product.manufacturer}`, () =>
           prisma.manufacturer.findFirst({
@@ -321,34 +293,39 @@ export default async function ProductPage({ params }) {
             select: { slug: true },
           }), { ttlMs: 10 * 60 * 1000 })
       : null,
-    // Fetch a reusable related-product pool (same category)
     product.categoryId
-      ? getProductMemoryCached(`category-related-v2:${product.categoryId}`, () =>
-          prisma.product.findMany({
-            where: { categoryId: product.categoryId, duplicateOfId: null },
-            select: { partNumber: true, manufacturer: true, description: true, stock: true, minPrice: true, status: true, imageUrl: true },
-            take: 7,
-            orderBy: { stock: 'desc' },
-          }))
+      ? getProductMemoryCached(`category-adj-v1:${product.categoryId}:${product.partNumber}`, () =>
+          fetchAdjacentIndexableProducts({ categoryId: product.categoryId }, product.partNumber, 12))
       : [],
-    // Fetch a reusable manufacturer-product pool (for internal linking)
     product.manufacturer
-      ? getProductMemoryCached(`manufacturer-products-v2:${product.manufacturer}`, () =>
-          prisma.product.findMany({
-            where: { manufacturer: product.manufacturer, duplicateOfId: null },
-            select: { partNumber: true, description: true, minPrice: true, stock: true, manufacturer: true, status: true },
-            take: 7,
-            orderBy: { stock: 'desc' },
-          }))
+      ? getProductMemoryCached(`manufacturer-adj-v1:${product.manufacturer}:${product.partNumber}`, () =>
+          fetchAdjacentIndexableProducts({ manufacturer: product.manufacturer }, product.partNumber, 6))
       : [],
   ]);
-  const relatedProducts = relatedCandidates
-    .filter(candidate => candidate.partNumber !== product.partNumber)
-    .slice(0, 6);
   const sameManufacturerProducts = sameManufacturerCandidates
     .filter(candidate => candidate.partNumber !== product.partNumber)
-    .slice(0, 6);
+    .slice(0, 6)
+    .map(candidate => ({
+      ...rfqProduct(candidate),
+      listingDescription: formatListingDescription(candidate),
+    }));
+  const mfrSiblingSet = new Set(sameManufacturerProducts.map(item => `${item.manufacturer}::${item.partNumber}`));
+  const relatedProducts = relatedCandidates
+    .filter(candidate => candidate.partNumber !== product.partNumber && !mfrSiblingSet.has(`${candidate.manufacturer}::${candidate.partNumber}`))
+    .slice(0, 6)
+    .map(candidate => ({
+      ...rfqProduct(candidate),
+      listingDescription: formatListingDescription(candidate),
+    }));
   const manufacturerSlug = manufacturerRecord?.slug || slugifyManufacturer(product.manufacturer);
+  const contextualGuides = getContextualGuides({
+    categorySlug: product.category?.slug,
+    parentCategorySlug: product.category?.parent?.slug,
+    categoryName: curatedSeo?.productType || product.category?.name,
+    manufacturer: product.manufacturer,
+    status: displayProduct.status,
+    limit: 3,
+  });
 
   // Build breadcrumb items
   const breadcrumbItems = [{ name: 'Home', url: '/' }];
@@ -366,16 +343,29 @@ export default async function ProductPage({ params }) {
   }
   breadcrumbItems.push({ name: product.partNumber });
 
-  const productJsonLd = generateProductJsonLd(product);
+  // Keep Product structured data aligned with the reviewed on-page summary for
+  // the explicit core cohort. Some legacy catalogue descriptions are generic
+  // or misclassified and must not leak into schema while the visible page says
+  // something different.
+  const productJsonLd = generateProductJsonLd(
+    curatedSeo ? {
+      ...displayProduct,
+      description: curatedSeo.overview[0] || curatedSeo.description,
+      category: { ...displayProduct.category, name: curatedSeo.productType },
+    } : displayProduct
+  );
   const breadcrumbJsonLd = generateBreadcrumbJsonLd(breadcrumbItems);
 
-  // Generate data-driven content (unique per product — not templated)
-  const richDescParagraphs = generateRichDescription(product, specs);
-  const applicationAreas = getApplicationAreas(product.category?.name, product.category?.parent?.name);
-  const faqs = generateProductFAQ(product, specs);
+  // Generate data-driven content without cross-page boilerplate padding.
+  // Application tags and FAQs are rendered ONLY when researched for the part
+  // (curatedSeo), avoiding near-duplicate boilerplate across 500K+ SKUs.
+  const decodedPart = getVerifiedPartDecode(product);
+  const resolvedDoc = resolveServerDatasheet(product, decodedPart);
+  const baseDevice = getBaseDeviceForPart(product.partNumber);
+  const richDescParagraphs = pilot ? [pilot.description] : curatedSeo ? [] : generateRichDescription(product, specs);
+  const applicationAreas = !isStratixV && curatedSeo?.applications?.length ? curatedSeo.applications : [];
+  const faqs = !isStratixV && !product.engineeringSample && curatedSeo?.faqs?.length ? curatedSeo.faqs : [];
 
-  // FAQ JSON-LD — each FAQ is dynamically generated from real product data
-  // (stock count, price, package, lifecycle status), making every page unique.
   const faqJsonLd = faqs.length > 0 ? {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -389,9 +379,10 @@ export default async function ProductPage({ params }) {
   // TOC sections for page navigation
   const tocSections = [
     { id: 'product-overview', label: 'Overview', show: true },
-    { id: 'product-pricing', label: 'Pricing', show: priceTiers.length > 0 },
+    { id: 'product-decoding', label: 'Code Breakdown', show: Boolean(decodedPart) },
     { id: 'product-specs', label: 'Specifications', show: specEntries.length > 0 },
-    { id: 'product-applications', label: 'Applications', show: true },
+    { id: 'product-description', label: 'Overview & Lifecycle', show: true },
+    { id: 'product-applications', label: 'Applications', show: applicationAreas.length > 0 },
     { id: 'product-faq', label: 'FAQ', show: faqs.length > 0 },
     { id: 'product-related', label: 'Related Products', show: relatedProducts.length > 0 },
   ].filter(s => s.show);
@@ -433,15 +424,16 @@ export default async function ProductPage({ params }) {
           <div className="product-main">
             {/* Part Number & Basic Info */}
             <div className="product-header-section">
-              <div style={{ display: 'flex', gap: 'var(--space-lg)', alignItems: 'flex-start' }}>
+              <div className="product-identity">
                 {/* Product Image */}
                 <ProductImage product={product} size={160} priority style={{ flexShrink: 0 }} />
 
-                <div style={{ flex: 1 }}>
+                <div className="product-identity-copy">
                   <div className="eyebrow">Component detail</div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-md)', flexWrap: 'wrap' }}>
                     <h1 className="product-part-number">{product.partNumber}</h1>
-                    <StatusBadge status={product.status} />
+                    <StatusBadge product={displayProduct} />
+                    {product.engineeringSample && <span className="badge badge-warning">Engineering Sample (ES) – not production qualified</span>}
                   </div>
 
               {product.manufacturer && (
@@ -470,7 +462,7 @@ export default async function ProductPage({ params }) {
                 </div>
                 {product.leadTime && (
                   <span style={{ color: 'var(--color-text-muted)', fontSize: '13px' }}>
-                    Lead Time: {product.leadTime}
+                    Lead Time: confirm in quote
                   </span>
                 )}
                 {product.moq > 1 && (
@@ -484,13 +476,13 @@ export default async function ProductPage({ params }) {
             {/* Quick Info Cards */}
             <div className="product-quick-info">
               <div className="quick-info-item priority">
-                <span className="quick-info-label">Stock</span>
+                <span className="quick-info-label">Sourcing</span>
                 <span className="quick-info-value">{getAvailabilityText(product)}</span>
               </div>
               <div className="quick-info-item priority">
                 <span className="quick-info-label">Price</span>
                 <span className="quick-info-value">
-                  {product.minPrice > 0 ? `$${product.minPrice.toFixed(product.minPrice < 1 ? 4 : 2)}` : 'RFQ'}
+                  {'RFQ'}
                 </span>
               </div>
               <div className="quick-info-item">
@@ -507,7 +499,7 @@ export default async function ProductPage({ params }) {
               </div>
               <div className="quick-info-item">
                 <span className="quick-info-label">Lifecycle</span>
-                <span className="quick-info-value">{getStatusInfo(product.status).label}</span>
+                <span className="quick-info-value">{getStatusInfo(displayProduct.status, displayProduct).label}</span>
               </div>
             </div>
 
@@ -517,34 +509,72 @@ export default async function ProductPage({ params }) {
                 <span>Confirm price, date code, batch, lead time, and alternates before purchase.</span>
               </div>
               <div className="product-procurement-actions">
-                {product.datasheet && (
-                  <a href={product.datasheet} target="_blank" rel="noopener noreferrer nofollow" className="btn btn-secondary btn-sm">
-                    Datasheet
+                {resolvedDoc && (
+                  <a href={resolvedDoc.url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
+                    {resolvedDoc.shortLabel}
                   </a>
                 )}
-                <Link href={`/rfq?part=${encodeURIComponent(product.partNumber)}${product.manufacturer ? `&manufacturer=${encodeURIComponent(product.manufacturer)}` : ''}`} className="btn btn-primary btn-sm">
+                <Link href={`/rfq?part=${encodeURIComponent(product.partNumber)}${product.manufacturer ? `&manufacturer=${encodeURIComponent(product.manufacturer)}` : ''}`} rel="nofollow" className="btn btn-primary btn-sm">
                   Verify Stock & Date Code
                 </Link>
               </div>
             </div>
 
-            {/* Price Tiers */}
-            {priceTiers.length > 0 && (
-              <div className="product-section" id="product-pricing">
-                <h2 className="product-section-title">Pricing</h2>
-                <div className="price-tiers">
-                  {priceTiers.map((tier, i) => (
-                    <div key={i} className="price-tier">
-                      <div className="qty">{tier.qty}</div>
-                      <div className="price">${tier.price.toFixed(tier.price < 1 ? 4 : 2)}</div>
-                    </div>
-                  ))}
-                </div>
-                <p style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: 'var(--space-sm)', lineHeight: 1.5 }}>
-                  * Estimated pricing for reference only. Final price depends on quantity, availability, and market conditions.
-                  Submit an RFQ for an exact quote.
+            {comparison && <section className="product-section">
+              <h2 className="section-title">Replacement comparison</h2>
+              <Link href={'/compare/' + comparison.slug}>Compare {comparison.original} and {comparison.alternate}</Link>
+              <p>Review the lead-free migration documented in Intel PDN{comparison.notice}.</p>
+            </section>}
+
+            {decodedPart && (
+              <section className="product-section" id="product-decoding">
+                <h2 className="product-section-title">{product.partNumber} Ordering Code Breakdown</h2>
+                <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.7, marginBottom: 'var(--space-md)' }}>
+                  Segment-by-segment specification decoded from the {decodedPart.vendor} <strong>{decodedPart.family}</strong> ordering scheme for <code>{product.partNumber}</code>. Verify package footprint, speed grade, and temperature range before approving an alternate suffix.
                 </p>
-              </div>
+                <div className="table-wrapper">
+                  <table className="table specs-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: '160px' }}>Code Segment</th>
+                        <th style={{ width: '180px' }}>Parameter</th>
+                        <th>Engineering Meaning</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {decodedPart.segments.map((segItem, idx) => (
+                        <tr key={`${segItem.part}-${idx}`}>
+                          <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--color-accent)' }}>{segItem.part}</td>
+                          <td style={{ fontWeight: 600 }}>{segItem.label}</td>
+                          <td>{segItem.meaning}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {decodedPart.notes?.length > 0 && (
+                  <ul style={{ marginTop: 'var(--space-md)', paddingLeft: '18px', fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
+                    {decodedPart.notes.map((note, idx) => (
+                      <li key={idx}>{note}</li>
+                    ))}
+                  </ul>
+                )}
+                <p style={{ marginTop: 'var(--space-md)', fontSize: '13px', color: 'var(--color-text-muted)' }}>
+                  {baseDevice && (
+                    <>
+                      Compare all <Link href={`/fpga/${baseDevice.slug}`}>{baseDevice.basePart} packages &amp; speed grades ({baseDevice.count} variants)</Link>
+                      {' · '}
+                    </>
+                  )}
+                  {decodedPart.seriesSlug && (
+                    <>
+                      Explore family sourcing: <Link href={`/fpga-sourcing/${decodedPart.seriesSlug}`}>{decodedPart.family} Sourcing Hub</Link>
+                      {' · '}
+                    </>
+                  )}
+                  Decode another suffix in the <Link href={`/tools/fpga-part-number-decoder?part=${encodeURIComponent(product.partNumber)}`} rel="nofollow">FPGA Part Number Decoder</Link>.
+                </p>
+              </section>
             )}
 
             {/* Technical Specifications.
@@ -558,16 +588,16 @@ export default async function ProductPage({ params }) {
                 empty-looking one. */}
             {specEntries.length > 0 && (
               <div className="product-section" id="product-specs">
-                <h2 className="product-section-title">Technical Specifications</h2>
+                <h2 className="product-section-title">{product.partNumber} Technical Specifications</h2>
                 <div className="table-wrapper">
                   <table className="table specs-table" id="specs-table">
                     <tbody>
                       {specEntries.map(([key, value]) => (
                         <tr key={key}>
-                          <td style={{ fontWeight: 600, color: 'var(--color-text-primary)', width: '200px', textTransform: 'capitalize' }}>
-                            {key.replace(/([A-Z])/g, ' $1').trim()}
+                          <td style={{ fontWeight: 600, color: 'var(--color-text-primary)', width: '200px' }}>
+                            {key}
                           </td>
-                          <td>{String(value)}</td>
+                          <td>{value}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -576,25 +606,92 @@ export default async function ProductPage({ params }) {
               </div>
             )}
 
-            {/* Datasheet */}
-            {product.datasheet && (
+            {/* Datasheet / Official Documentation */}
+            {resolvedDoc && (
               <div className="product-section">
                 <h2 className="product-section-title">Documentation</h2>
-                <a href={product.datasheet} target="_blank" rel="noopener noreferrer nofollow" className="btn btn-secondary">
+                <a href={resolvedDoc.url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                     <polyline points="14 2 14 8 20 8" />
                     <line x1="16" y1="13" x2="8" y2="13" />
                     <line x1="16" y1="17" x2="8" y2="17" />
                   </svg>
-                  Download Datasheet (PDF)
+                  {resolvedDoc.buttonLabel}
                 </a>
               </div>
             )}
 
             {/* Rich Product Description — multi-paragraph, data-driven */}
             <div className="product-section" id="product-description">
-              <h2 className="product-section-title">Product Overview</h2>
+              <h2 className="product-section-title">{product.partNumber} Overview &amp; Lifecycle</h2>
+              {product.catalogFamily && <p>Series: <Link href={isStratixV ? '/series/altera-stratix-v' : (decodedPart?.seriesSlug ? `/fpga-sourcing/${decodedPart.seriesSlug}` : `/manufacturer/${manufacturerSlug}`)}>{product.catalogFamily}</Link></p>}
+              {product.productType && <p>Product type: {product.productType}</p>}
+              {product.lifecycleBasis && <p>Lifecycle evidence: {product.lifecycleBasis}</p>}
+              {product.pdnReplacement && <p>Replacement code per PDN: {product.pdnReplacement}. Verify compatibility and factory status.</p>}
+              {pilot?.spec && !['invalid', 'partial'].includes(product.pnSyntax) && (
+                <table className="table specs-table"><tbody>{pilot.spec.map(([key, value]) => <tr key={key}><th>{key}</th><td>{value}</td></tr>)}</tbody></table>
+              )}
+              {curatedSeo && (
+                <div className="product-rich-desc">
+                  {curatedSeo.overview.map((paragraph, index) => (
+                    <p key={`curated-overview-${index}`} style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.8, marginBottom: 'var(--space-md)' }}>
+                      {paragraph}
+                    </p>
+                  ))}
+                  <h3>{curatedSeo.source ? 'Source-checked product identity' : 'Product identity'}</h3>
+                  <table className="table" style={{ marginBottom: 'var(--space-md)' }}>
+                    <tbody>
+                      <tr><th>Manufacturer part number</th><td>{product.partNumber}</td></tr>
+                      <tr><th>Manufacturer</th><td>{product.manufacturer}</td></tr>
+                      <tr><th>Product type</th><td>{curatedSeo.productType}</td></tr>
+                      {product.packageType && <tr><th>Package</th><td>{product.packageType}</td></tr>}
+                      <tr><th>Catalogue lifecycle</th><td>{getStatusInfo(displayProduct.status, displayProduct).label}</td></tr>
+                      {curatedSeo.manufacturerStatus && <tr><th>Manufacturer status</th><td>{curatedSeo.manufacturerStatus}</td></tr>}
+                      {curatedSeo.source && <tr><th>Technical source checked</th><td>{curatedSeo.source.checkedAt}</td></tr>}
+                    </tbody>
+                  </table>
+                  {curatedSeo.facts.length > 0 && (
+                    <ul>
+                      {curatedSeo.facts.map(fact => <li key={fact}>{fact}</li>)}
+                    </ul>
+                  )}
+                  {curatedSeo.engineeringNotes.length > 0 && (
+                    <>
+                      <h3>Engineering notes</h3>
+                      <ul>
+                        {curatedSeo.engineeringNotes.map(item => <li key={item}>{item}</li>)}
+                      </ul>
+                    </>
+                  )}
+                  {curatedSeo.applications.length > 0 && (
+                    <>
+                      <h3>Where this part fits</h3>
+                      <ul>
+                        {curatedSeo.applications.map(item => <li key={item}>{item}</li>)}
+                      </ul>
+                    </>
+                  )}
+                  <h3>Selection and replacement checks</h3>
+                  <ul>
+                    {curatedSeo.guidance.map(item => <li key={item}>{item}</li>)}
+                  </ul>
+                  {curatedSeo.source && (
+                    <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
+                      Technical reference:{' '}
+                      <a href={curatedSeo.source.url} target="_blank" rel="noopener noreferrer">
+                        {curatedSeo.source.label}
+                      </a>{' '}
+                      (checked {curatedSeo.source.checkedAt}).
+                    </p>
+                  )}
+                  {curatedSeo.notice && (
+                    <p style={{ fontSize: '13px', color: 'var(--color-warning, #9a6700)', fontWeight: 600 }}>
+                      Lifecycle notice: {curatedSeo.notice}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="product-rich-desc">
                 {richDescParagraphs.map((para, i) => (
                   <p key={i} style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.8, marginBottom: 'var(--space-md)' }}>
@@ -602,19 +699,32 @@ export default async function ProductPage({ params }) {
                   </p>
                 ))}
               </div>
+              {contextualGuides.length > 0 && (
+                <div style={{ marginTop: 'var(--space-md)', paddingTop: 'var(--space-md)', borderTop: '1px solid var(--color-border)', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+                  <strong style={{ color: 'var(--color-text-primary)' }}>Engineering &amp; sourcing guides:</strong>{' '}
+                  {contextualGuides.map((guide, idx) => (
+                    <span key={guide.slug}>
+                      {idx > 0 && ' · '}
+                      <Link href={`/blog/${guide.slug}`}>{guide.title}</Link>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Application Areas — SEO internal linking + long-tail keywords */}
-            <div className="product-section" id="product-applications">
-              <h2 className="product-section-title">Application Areas</h2>
-              <div className="product-app-areas">
-                {applicationAreas.map(area => (
-                  <span key={area} className="product-app-tag">
-                    {area}
-                  </span>
-                ))}
+            {applicationAreas.length > 0 && (
+              <div className="product-section" id="product-applications">
+                <h2 className="product-section-title">Application Areas</h2>
+                <div className="product-app-areas">
+                  {applicationAreas.map(area => (
+                    <span key={area} className="product-app-tag">
+                      {area}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* FAQ — data-driven, unique per product */}
             {faqs.length > 0 && (
@@ -636,16 +746,7 @@ export default async function ProductPage({ params }) {
           <aside className="product-sidebar">
             <div className="card sidebar-action-card">
               <div style={{ textAlign: 'center', marginBottom: 'var(--space-lg)' }}>
-                {product.minPrice > 0 ? (
-                  <>
-                    <div style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>Unit Price From</div>
-                    <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--color-accent)' }}>
-                      ${product.minPrice.toFixed(product.minPrice < 1 ? 4 : 2)}
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ fontSize: '16px', color: 'var(--color-text-muted)' }}>Contact for Pricing</div>
-                )}
+                <div style={{ fontSize: '16px', color: 'var(--color-text-muted)' }}>Request a quote</div>
               </div>
 
               {/* Quantity + RFQ actions (client component: the quantity has to
@@ -679,13 +780,19 @@ export default async function ProductPage({ params }) {
         {relatedProducts.length > 0 && (
           <div className="product-section" id="product-related" style={{ marginTop: 'var(--space-2xl)' }}>
             <div className="section-header">
-              <h2 className="section-title">Related Products</h2>
+              <h2 className="section-title">{product.partNumber} Equivalents, Alternatives &amp; Related Parts</h2>
               {product.category && (
-                <Link href={`/category/${product.category.slug}`} className="view-all">
+                <Link href={`/category/${product.category.slug}`} prefetch={false} className="view-all">
                   View All {product.category.name} →
                 </Link>
               )}
             </div>
+            {baseDevice && (
+              <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginBottom: 'var(--space-md)' }}>
+                Looking for a drop-in speed-grade, temperature-grade, or package alternative for <strong>{product.partNumber}</strong>? Compare all {baseDevice.count} {baseDevice.basePart} ordering variants in the{' '}
+                <Link href={`/fpga/${baseDevice.slug}`}>{baseDevice.basePart} Equivalents &amp; Package Matrix</Link>.
+              </p>
+            )}
             <div className="table-wrapper">
               <table className="table" id="related-products-table">
                 <thead>
@@ -701,7 +808,7 @@ export default async function ProductPage({ params }) {
                 </thead>
                 <tbody>
                   {relatedProducts.map((rp) => (
-                    <tr key={rp.partNumber}>
+                    <tr key={`${rp.manufacturer}:${rp.partNumber}`}>
                       <td className="part-number">
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <ProductIcon product={rp} size={28} />
@@ -710,7 +817,7 @@ export default async function ProductPage({ params }) {
                       </td>
                       <td>{rp.manufacturer}</td>
                       <td style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {rp.description}
+                        {rp.listingDescription}
                       </td>
                       <td>
                         <span className={hasConfirmedStock(rp) ? 'text-success' : 'text-muted'}>
@@ -718,9 +825,9 @@ export default async function ProductPage({ params }) {
                         </span>
                       </td>
                       <td style={{ fontWeight: 600 }}>
-                        {rp.minPrice ? `$${rp.minPrice.toFixed(rp.minPrice < 1 ? 4 : 2)}` : 'RFQ'}
+                        {'RFQ'}
                       </td>
-                      <td><StatusBadge status={rp.status} /></td>
+                      <td><StatusBadge product={rp} /></td>
                       <td>
                         <AddToRfqButton
                           partNumber={rp.partNumber}
@@ -763,14 +870,14 @@ export default async function ProductPage({ params }) {
                     {sp.partNumber}
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {sp.description || 'Electronic Component'}
+                    {sp.listingDescription}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-sm)', fontSize: '12px' }}>
                     <span className={hasConfirmedStock(sp) ? 'text-success' : 'text-muted'}>
                       {getAvailabilityText(sp, { includeUnit: true })}
                     </span>
                     <span style={{ fontWeight: 600 }}>
-                      {sp.minPrice ? `$${sp.minPrice.toFixed(sp.minPrice < 1 ? 4 : 2)}` : 'Quote'}
+                      {'RFQ'}
                     </span>
                   </div>
                 </Link>

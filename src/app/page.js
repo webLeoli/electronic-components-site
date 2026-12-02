@@ -1,26 +1,26 @@
 import Link from 'next/link';
+import LatestBlogPosts from '@/components/LatestBlogPosts';
 import { formatCount } from '@/lib/text';
 import prisma from '@/lib/db';
 import { productPath, SITE_NAME, SITE_URL, SITE_DESC, SITE_TAGLINE, hasConfirmedStock, getAvailabilityText } from '@/lib/seo';
 import CategoryIcon from '@/components/CategoryIcon';
 import { ProductIcon } from '@/components/ProductImage';
 import { FALLBACK_CATEGORIES, FALLBACK_PARTS, FALLBACK_BRANDS } from '@/lib/fallbacks';
-import { DISTRIBUTOR_BRANDS } from '@/lib/manufacturer-canonical';
+import { DISTRIBUTOR_BRANDS, isDistributorBrand } from '@/lib/manufacturer-canonical';
 import { buildProgrammableLogicWhere, getFpgaSeries } from '@/lib/fpga-growth';
 import { getSubsystems } from '@/lib/robotics-growth';
 import { getStatusInfo } from '@/lib/product-status';
 import { unstable_cache } from 'next/cache';
 
-// ISR: the homepage re-renders at most every 5 minutes; data-layer caches below
-// keep the expensive queries warm between regenerations.
+
 export const revalidate = 300;
 
 export const metadata = {
-  title: `${SITE_NAME} - Legacy FPGA & CPLD Sourcing`,
+  title: { absolute: `${SITE_NAME} — Legacy FPGA, CPLD & Obsolete IC Sourcing` },
   description: SITE_DESC,
   alternates: { canonical: SITE_URL },
   openGraph: {
-    title: `${SITE_NAME} - Legacy FPGA & CPLD Sourcing`,
+    title: `${SITE_NAME} — Legacy FPGA, CPLD & Obsolete IC Sourcing`,
     description: SITE_DESC,
     url: SITE_URL,
     siteName: SITE_NAME,
@@ -29,7 +29,7 @@ export const metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${SITE_NAME} - Legacy FPGA & CPLD Sourcing`,
+    title: `${SITE_NAME} — Legacy FPGA, CPLD & Obsolete IC Sourcing`,
     description: SITE_DESC,
     images: [`${SITE_URL}/og-image.png`],
   },
@@ -51,6 +51,9 @@ const PRODUCT_SELECT = {
   stock: true,
   minPrice: true,
   status: true,
+  lifecycle: true,
+  lifecycleConfidence: true,
+  engineeringSample: true,
   packageType: true,
   leadTime: true,
   category: { select: { name: true } },
@@ -89,8 +92,9 @@ const getDailyRotatingProducts = unstable_cache(
     // below still uses the live predicate in case the flag was never backfilled.
     const where = {
       isProgrammableLogic: true,
+      OR: [{ productType: null }, { productType: { not: { startsWith: 'Non-chip:' } } }],
       stock: { gt: 0 },
-      duplicateOfId: null,
+      duplicateOfId: null, catalogState: 'active', indexable: true,
       status: { notIn: ['obsolete', 'eol', 'nrnd'] },
       manufacturer: { notIn: Array.from(DISTRIBUTOR_BRANDS) },
     };
@@ -153,7 +157,7 @@ const getDailyRotatingProducts = unstable_cache(
       return prisma.product.findMany({
         where: {
           ...buildProgrammableLogicWhere(),
-          duplicateOfId: null,
+          duplicateOfId: null, catalogState: 'active', indexable: true,
           stock: { gt: 0 },
           status: { notIn: ['obsolete', 'eol', 'nrnd'] },
           manufacturer: { notIn: Array.from(DISTRIBUTOR_BRANDS) },
@@ -166,7 +170,7 @@ const getDailyRotatingProducts = unstable_cache(
 
     return products;
   },
-  ['homepage-daily-rotating-products'],
+  ['homepage-daily-rotating-products-v3'],
   { revalidate: 86400, tags: ['homepage', 'homepage-products'] }
 );
 
@@ -175,44 +179,46 @@ const getHomeData = unstable_cache(
   async () => {
     try {
       const rotationKey = getDailyRotationKey();
-      const [allCategories, popularProducts, manufacturers, stats] = await Promise.all([
+      const [allCategories, popularProducts, rawManufacturers, stats] = await Promise.all([
         // All categories with direct product counts (for recursive summing)
         prisma.category.findMany({
           select: {
             id: true, name: true, slug: true, icon: true,
             parentId: true, sortOrder: true,
-            _count: { select: { products: true } },
+            _count: { select: { products: { where: { duplicateOfId: null, catalogState: 'active' } } } },
           },
         }),
         // Daily rotating products: deterministic random sample per UTC day.
         getDailyRotatingProducts(rotationKey),
-        // Homepage equity goes to brands that actually have products, ranked
-        // by catalogue depth — alphabetical take(24) started at 4D Systems /
-        // ABLIC and skipped Xilinx.
+        // Homepage equity goes to real OEM brands with indexable products — never
+        // distributor/reseller hubs (which are noindex).
         prisma.$queryRawUnsafe(`
           SELECT m.name, m.slug
           FROM "Manufacturer" m
           INNER JOIN (
-            SELECT "manufacturer", COUNT(*)::int AS cnt
+            SELECT "manufacturer", COUNT(*) FILTER (WHERE "indexable" = true)::int AS idx_cnt
             FROM "Product"
-            WHERE "duplicateOfId" IS NULL
+            WHERE "duplicateOfId" IS NULL AND "catalogState" = 'active'
             GROUP BY "manufacturer"
           ) p ON p."manufacturer" = m.name
-          WHERE p.cnt > 0
-          ORDER BY p.cnt DESC
-          LIMIT 24
+          WHERE p.idx_cnt > 0
+          ORDER BY p.idx_cnt DESC
+          LIMIT 40
         `),
         Promise.all([
-          prisma.product.count({ where: { duplicateOfId: null } }),
+          prisma.product.count({ where: { duplicateOfId: null, catalogState: 'active' } }),
           prisma.$queryRawUnsafe(`
-            SELECT COUNT(*)::int AS cnt
+            SELECT m.name
             FROM "Manufacturer" m
             INNER JOIN (
-              SELECT DISTINCT "manufacturer" FROM "Product" WHERE "duplicateOfId" IS NULL
+              SELECT DISTINCT "manufacturer" FROM "Product"
+              WHERE "duplicateOfId" IS NULL AND "catalogState" = 'active' AND "indexable" = true
             ) p ON p."manufacturer" = m.name
           `),
         ]),
       ]);
+      const manufacturers = rawManufacturers.filter(m => !isDistributorBrand(m.name)).slice(0, 24);
+      const totalManufacturersCount = (stats[1] || []).filter(m => !isDistributorBrand(m.name)).length;
 
       // Build recursive product count for L1 categories
       // L1 sums L2 children and their L3 direct product counts.
@@ -249,7 +255,7 @@ const getHomeData = unstable_cache(
         popularProducts: popularProducts.length > 0 ? popularProducts : null,
         manufacturers: manufacturers.length > 0 ? manufacturers : null,
         totalProducts: stats[0] || 10000,
-        totalManufacturers: stats[1]?.[0]?.cnt || 500,
+        totalManufacturers: totalManufacturersCount || 500,
       };
     } catch (e) {
       console.error('Homepage data fetch error:', e.message);
@@ -262,7 +268,7 @@ const getHomeData = unstable_cache(
       };
     }
   },
-  ['homepage-data'],
+  ['homepage-data-v3'],
   { revalidate: 300, tags: ['homepage'] }
 );
 
@@ -303,7 +309,7 @@ export default async function HomePage() {
               <button type="submit" className="search-btn" id="hero-search-btn">Search FPGA Parts</button>
             </form>
             <div className="hero-actions">
-              <Link href="/rfq?category=FPGA%20and%20CPLD" className="btn btn-primary btn-lg">Request FPGA Quote</Link>
+              <Link href="/rfq?category=FPGA%20and%20CPLD" rel="nofollow" className="btn btn-primary btn-lg">Request FPGA Quote</Link>
               <Link href="/bom" className="btn btn-secondary btn-lg">Upload BOM</Link>
             </div>
             </div>
@@ -332,7 +338,7 @@ export default async function HomePage() {
                   <li><span>2</span>Confirm package, speed grade, quantity, and date-code needs</li>
                   <li><span>3</span>Receive stock, lead time, MOQ, alternates, and quote options</li>
                 </ol>
-                <Link href="/rfq?category=FPGA%20and%20CPLD" className="btn btn-primary">Start FPGA RFQ</Link>
+                <Link href="/rfq?category=FPGA%20and%20CPLD" rel="nofollow" className="btn btn-primary">Start FPGA RFQ</Link>
               </div>
             </div>
           </div>
@@ -372,13 +378,13 @@ export default async function HomePage() {
           <div className="section-header">
             <div>
               <h2 className="section-title">Featured FPGA and CPLD parts</h2>
-              <p className="section-subtitle">Programmable logic quote targets with stock, package, and lifecycle signals</p>
+              <p className="section-subtitle">Programmable logic quote targets with package, ordering-code, and lifecycle signals</p>
             </div>
             <Link href="/fpga-sourcing" className="view-all">View FPGA Sourcing</Link>
           </div>
 
           <div className="table-wrapper">
-            <table className="table" id="popular-parts-table">
+            <table className="table catalog-table" role="table" id="popular-parts-table">
               <thead>
                 <tr>
                   <th>Part Number</th>
@@ -394,30 +400,30 @@ export default async function HomePage() {
               <tbody>
                 {parts.map((part) => (
                   <tr key={part.partNumber}>
-                    <td className="part-number">
+                    <td data-label="Part" className="part-number">
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <ProductIcon product={part} size={28} />
                         <Link href={productPath(part.partNumber, part.manufacturer)}>{part.partNumber}</Link>
                       </div>
                     </td>
-                    <td>{part.manufacturer}</td>
-                    <td>{part.category?.name || '-'}</td>
-                    <td>{part.packageType || 'Check'}</td>
-                    <td>
+                    <td data-label="Manufacturer">{part.manufacturer}</td>
+                    <td data-label="Category">{part.category?.name || '-'}</td>
+                    <td data-label="Package">{part.packageType || 'Check'}</td>
+                    <td data-label="Availability">
                       <span className={hasConfirmedStock(part) ? 'text-success' : 'text-muted'}>
                         {getAvailabilityText(part)}
                       </span>
                     </td>
-                    <td style={{ fontWeight: 600 }}>
-                    {part.minPrice > 0 ? `$${part.minPrice.toFixed(part.minPrice < 1 ? 4 : 2)}` : 'RFQ'}
+                    <td data-label="Price" style={{ fontWeight: 600 }}>
+                    {'RFQ'}
                     </td>
-                    <td>
-                      <span className={`badge ${getStatusInfo(part.status).badgeClass}`}>
-                        {getStatusInfo(part.status).short}
+                    <td data-label="Lifecycle">
+                      <span className={`badge ${getStatusInfo(part.status, part).badgeClass}`}>
+                        {getStatusInfo(part.status, part).short}
                       </span>
                     </td>
-                    <td>
-                      <Link href={`/rfq?part=${encodeURIComponent(part.partNumber)}`} className="btn btn-outline btn-sm">
+                    <td className="catalog-row-action">
+                      <Link href={`/rfq?part=${encodeURIComponent(part.partNumber)}`} rel="nofollow" className="btn btn-outline btn-sm">
                         Quote
                       </Link>
                     </td>
@@ -467,6 +473,7 @@ export default async function HomePage() {
             {ROBOTICS_SUBSYSTEM_SHORTCUTS.map(subsystem => (
               <Link
                 href={subsystem.live ? `/robotics-sourcing/${subsystem.slug}` : `/rfq?category=${encodeURIComponent(subsystem.shortTitle + ' Alternatives')}`}
+                rel={subsystem.live ? undefined : 'nofollow'}
                 key={subsystem.slug}
                 className="series-card"
               >
@@ -499,6 +506,7 @@ export default async function HomePage() {
               <Link
                 key={cat.slug}
                 href={`/category/${cat.slug}`}
+                prefetch={false}
                 className={`category-card animate-fade-in animate-fade-in-delay-${(i % 4) + 1}`}
               >
                 <div className="category-icon"><CategoryIcon slug={cat.slug} size={48} variant="card" /></div>
@@ -579,12 +587,13 @@ export default async function HomePage() {
               Send the exact ordering code, target quantity, package preference, date-code requirement, or a full BOM. Our team will confirm stock, lead time, MOQ, pricing, and alternates.
             </p>
             <div style={{ display: 'flex', gap: 'var(--space-md)', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <Link href="/rfq?category=FPGA%20and%20CPLD" className="btn btn-primary btn-lg">Submit FPGA RFQ</Link>
+              <Link href="/rfq?category=FPGA%20and%20CPLD" rel="nofollow" className="btn btn-primary btn-lg">Submit FPGA RFQ</Link>
               <Link href="/contact" className="btn btn-secondary btn-lg">Contact Sales</Link>
             </div>
           </div>
         </div>
       </section>
+      <LatestBlogPosts />
     </>
   );
 }

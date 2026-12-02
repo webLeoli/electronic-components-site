@@ -5,10 +5,13 @@ import { usePathname } from 'next/navigation';
 export default function FloatingRfqButton() {
   const pathname = usePathname();
 
-  // Hide on admin, RFQ, and contact pages (already have quote forms)
+  // Hide on admin, RFQ, BOM, contact, and product detail pages (which already
+  // carry a sticky inline RFQ form in the sidebar).
   if (
     pathname?.startsWith('/admin') ||
+    pathname?.startsWith('/product/') ||
     pathname === '/rfq' ||
+    pathname === '/bom' ||
     pathname === '/contact'
   ) return null;
 

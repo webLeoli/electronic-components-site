@@ -59,7 +59,7 @@ for (const [slug, list] of Object.entries(ASSIGNMENTS)) {
   const parts = list.split(',').map((s) => s.trim()).filter(Boolean);
   const missing = [];
   for (const pn of parts) {
-    const found = await prisma.product.findUnique({ where: { partNumber: pn }, select: { id: true } });
+    const found = await prisma.product.findFirst({ where: { partNumber: pn }, select: { id: true } });
     if (!found) missing.push(pn);
   }
   if (missing.length) {

@@ -1,5 +1,5 @@
-import prisma from '@/lib/db';
-import { isIndexable, DEFAULT_INDEX_THRESHOLD } from '@/lib/quality-score';
+import prisma from './db.js';
+import { isIndexable, DEFAULT_INDEX_THRESHOLD } from './quality-score.js';
 
 // 2026-08-15: 50 → 44. Same story a second time — scoreSpecs stopped paying for
 // "-" placeholder spec slots, so every score moved down by the number of blanks
@@ -26,24 +26,43 @@ import { isIndexable, DEFAULT_INDEX_THRESHOLD } from '@/lib/quality-score';
 // calibrated against; re-exported here so existing importers keep working.
 const THRESHOLD_KEY = 'quality_index_threshold';
 const DISABLED_KEY = 'quality_indexing_disabled';
+const CORE_THRESHOLD_KEY = 'seo_core_quality_threshold';
+const NONCORE_THRESHOLD_KEY = 'seo_noncore_quality_threshold';
+const IMPRESSION_FLOOR_KEY = 'seo_gsc_impression_floor';
+
+const DEFAULT_COHORT_POLICY = Object.freeze({
+  coreThreshold: 48,
+  nonCoreThreshold: 75,
+  impressionFloor: 5,
+});
 
 async function getIndexingPolicy() {
   try {
     const settings = await prisma.adminSetting.findMany({
-      where: { key: { in: [THRESHOLD_KEY, DISABLED_KEY] } },
+      where: { key: { in: [
+        THRESHOLD_KEY, DISABLED_KEY, CORE_THRESHOLD_KEY,
+        NONCORE_THRESHOLD_KEY, IMPRESSION_FLOOR_KEY,
+      ] } },
       select: { key: true, value: true },
     });
     const byKey = new Map(settings.map(setting => [setting.key, setting.value]));
     const threshold = Number.parseInt(byKey.get(THRESHOLD_KEY), 10);
+    const coreThreshold = Number.parseInt(byKey.get(CORE_THRESHOLD_KEY), 10);
+    const nonCoreThreshold = Number.parseInt(byKey.get(NONCORE_THRESHOLD_KEY), 10);
+    const impressionFloor = Number.parseInt(byKey.get(IMPRESSION_FLOOR_KEY), 10);
 
     return {
       threshold: Number.isFinite(threshold) ? threshold : DEFAULT_INDEX_THRESHOLD,
       disabled: byKey.get(DISABLED_KEY) === 'true',
+      coreThreshold: Number.isFinite(coreThreshold) ? coreThreshold : DEFAULT_COHORT_POLICY.coreThreshold,
+      nonCoreThreshold: Number.isFinite(nonCoreThreshold) ? nonCoreThreshold : DEFAULT_COHORT_POLICY.nonCoreThreshold,
+      impressionFloor: Number.isFinite(impressionFloor) ? impressionFloor : DEFAULT_COHORT_POLICY.impressionFloor,
     };
   } catch {
     return {
       threshold: DEFAULT_INDEX_THRESHOLD,
       disabled: false,
+      ...DEFAULT_COHORT_POLICY,
     };
   }
 }
@@ -53,9 +72,38 @@ function isScoreIndexable(score, policy) {
   return isIndexable(score, policy?.threshold ?? DEFAULT_INDEX_THRESHOLD);
 }
 
-async function shouldProductBeIndexable(score) {
+/**
+ * The production SEO gate. A single global quality threshold cannot represent
+ * this catalogue: no core FPGA row currently reaches 75, while 40K unrelated
+ * commodity rows do. Preserve the site's actual topic at its calibrated floor,
+ * require stronger evidence elsewhere, and never discard a URL that has earned
+ * a click or a meaningful number of Search impressions.
+ */
+function isProductIndexable(product, policy) {
+  if (policy?.disabled || product?.duplicateOfId != null) return false;
+  if (product?.indexOverride !== null && product?.indexOverride !== undefined) {
+    return product.indexOverride === true;
+  }
+  if (['invalid', 'partial'].includes(product?.pnSyntax)) return false;
+
+  const clicks = Number(product?.seoClicks) || 0;
+  const impressions = Number(product?.seoImpressions) || 0;
+  if (clicks > 0 || impressions >= (policy?.impressionFloor ?? DEFAULT_COHORT_POLICY.impressionFloor)) {
+    return true;
+  }
+
+  const score = Number(product?.qualityScore) || 0;
+  return product?.isProgrammableLogic
+    ? score >= (policy?.coreThreshold ?? DEFAULT_COHORT_POLICY.coreThreshold)
+    : score >= (policy?.nonCoreThreshold ?? DEFAULT_COHORT_POLICY.nonCoreThreshold);
+}
+
+async function shouldProductBeIndexable(productOrScore) {
   const policy = await getIndexingPolicy();
-  return isScoreIndexable(score, policy);
+  // Backward-compatible fallback for callers not migrated yet. New code must
+  // pass the product so topic and GSC evidence are not silently discarded.
+  if (typeof productOrScore === 'number') return isScoreIndexable(productOrScore, policy);
+  return isProductIndexable(productOrScore, policy);
 }
 
 async function setIndexingPolicy({ threshold, disabled }) {
@@ -84,7 +132,9 @@ async function setIndexingPolicy({ threshold, disabled }) {
 
 export {
   DEFAULT_INDEX_THRESHOLD,
+  DEFAULT_COHORT_POLICY,
   getIndexingPolicy,
+  isProductIndexable,
   isScoreIndexable,
   setIndexingPolicy,
   shouldProductBeIndexable,

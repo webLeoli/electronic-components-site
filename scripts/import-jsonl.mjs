@@ -177,7 +177,7 @@ async function main() {
   });
 
   const upsertProduct = (r) => prisma.product.upsert({
-    where: { partNumber: r.partNumber },
+    where: { manufacturer_partNumber: { manufacturer: r.manufacturer, partNumber: r.partNumber } },
     update: productPayload(r),
     create: { partNumber: r.partNumber, ...productPayload(r) },
   });

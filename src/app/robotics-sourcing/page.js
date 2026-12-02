@@ -135,6 +135,7 @@ export default async function RoboticsSourcingPage() {
             <div className="growth-hero-actions">
               <Link
                 href="/rfq?category=Robotics%20Alternatives"
+                rel="nofollow"
                 className="btn btn-primary btn-lg"
               >
                 Request a Cross-Reference
@@ -199,6 +200,7 @@ export default async function RoboticsSourcingPage() {
               ) : (
                 <Link
                   href={`/rfq?category=${encodeURIComponent(subsystem.shortTitle + " Alternatives")}`}
+                  rel="nofollow"
                   key={subsystem.slug}
                   className="series-card"
                   style={{ opacity: 0.92 }}
@@ -279,6 +281,7 @@ export default async function RoboticsSourcingPage() {
         <div className="product-procurement-actions">
           <Link
             href="/rfq?category=Robotics%20Alternatives"
+            rel="nofollow"
             className="btn btn-primary btn-sm"
           >
             Send RFQ

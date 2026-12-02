@@ -1,0 +1,31 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grid li {
+  border-top: 2px solid var(--color-accent);
+  padding-top: 0.85rem;
+}
+
+.grid time {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  margin-bottom: 0.4rem;
+}
+
+.grid a {
+  color: var(--color-text-primary);
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.grid a:hover, .grid a:focus-visible {
+  text-decoration: underline;
+}

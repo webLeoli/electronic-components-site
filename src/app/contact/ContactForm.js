@@ -11,8 +11,8 @@ const CONTACT_INFO = [
 ];
 
 const OFFICES = [
-  { city: 'Shenzhen, China', role: 'Headquarters & Warehouse', address: 'Room 1208, Haisong Bldg, Nanshan District, Shenzhen 518054' },
-  { city: 'Hong Kong', role: 'Trading & Logistics', address: 'Unit 12B, Prosperity Centre, 25 Chong Yip St, Kwun Tong' },
+  { city: 'Shenzhen, China', role: 'Sourcing & Quality Inspection Hub', address: 'Shenzhen, Guangdong, China — Sourcing operations, incoming inspection, and lot verification' },
+  { city: 'Hong Kong', role: 'International Trading & Logistics', address: 'Hong Kong SAR — Export consolidation, customs clearance, and international express dispatch' },
 ];
 
 export default function ContactForm() {

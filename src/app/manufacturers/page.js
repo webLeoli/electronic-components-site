@@ -1,6 +1,7 @@
 import prisma from '@/lib/db';
 import Link from 'next/link';
 import { SITE_NAME, SITE_URL } from '@/lib/seo';
+import { isDistributorBrand } from '@/lib/manufacturer-canonical';
 import { formatInt } from '@/lib/text';
 import { unstable_cache } from 'next/cache';
 
@@ -13,15 +14,17 @@ const getManufacturersData = unstable_cache(
       prisma.manufacturer.findMany({ select: { name: true, slug: true }, orderBy: { name: 'asc' } }),
       // Raw SQL instead of groupBy — avoids full 720K row scan timeout
       prisma.$queryRawUnsafe(
-        `SELECT "manufacturer", COUNT(*)::int as "count" FROM "Product" WHERE "duplicateOfId" IS NULL GROUP BY "manufacturer"`
+        `SELECT "manufacturer", COUNT(*)::int as "count", COUNT(*) FILTER (WHERE "indexable" = true)::int as "indexableCount" FROM "Product" WHERE "duplicateOfId" IS NULL AND "catalogState" = 'active' GROUP BY "manufacturer"`
       ),
     ]);
     const countMap = Object.fromEntries(productCounts.map(p => [p.manufacturer, p.count]));
+    const indexableMap = Object.fromEntries(productCounts.map(p => [p.manufacturer, p.indexableCount]));
 
-    // Drop brands with no products. 35 of them were rendering as "0 products"
-    // cards that linked to an empty listing page — a dead end for visitors and
-    // a thin page for crawlers. A brand reappears here the moment it has stock.
-    const populated = manufacturers.filter(m => (countMap[m.name] || 0) > 0);
+    // Exclude zero-product, zero-indexable (noindex), and distributor reseller hubs
+    // so /manufacturers only sends crawl/link equity to indexable OEM manufacturer hubs.
+    const populated = manufacturers.filter(
+      m => (countMap[m.name] || 0) > 0 && (indexableMap[m.name] || 0) > 0 && !isDistributorBrand(m.name)
+    );
 
     // Group by first letter
     const grouped = {};
@@ -33,7 +36,7 @@ const getManufacturersData = unstable_cache(
 
     return { manufacturers: populated, countMap, grouped, letters: Object.keys(grouped).sort() };
   },
-  ['manufacturers-list'],
+  ['manufacturers-list-v3'],
   { revalidate: 3600, tags: ['manufacturers'] }
 );
 
@@ -81,7 +84,10 @@ export default async function ManufacturersPage() {
     name: 'Electronic Component Manufacturers',
     url: `${SITE_URL}/manufacturers`,
     description: `Browse components from ${formatInt(manufacturers.length)} manufacturers.`,
-    numberOfItems: manufacturers.length,
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: manufacturers.length,
+    },
   };
 
   return (

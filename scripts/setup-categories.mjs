@@ -206,7 +206,6 @@ const CATEGORIES = [
     children: [
       { name: 'Clock Generation', slug: 'clock-generation', children: [
         { name: 'Clock Generators, PLLs & Synthesizers', slug: 'clock-generators-plls' },
-        { name: 'Direct Digital Synthesis (DDS)', slug: 'clock-dds' },
       ]},
       { name: 'Oscillators & Timers', slug: 'oscillators-timers', children: [
         { name: 'Programmable Timers & Oscillators', slug: 'programmable-timers-oscillators' },

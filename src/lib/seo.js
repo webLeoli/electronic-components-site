@@ -1,10 +1,13 @@
 import {
   getProductDisplayImage,
   generateRepresentativeImageAlt,
-} from './product-image-resolver';
-import { getStatusInfo } from './product-status';
-import { canonicalManufacturer, isDistributorBrand, manufacturerSlug } from './manufacturer-canonical';
-import { formatInt } from './text';
+} from './product-image-resolver.js';
+import { getStatusInfo } from './product-status.js';
+import { canonicalManufacturer, isDistributorBrand, manufacturerSlug } from './manufacturer-canonical.js';
+import { getCoreProductSeo } from '../data/core-product-seo.js';
+import { rfqProduct, lifecyclePresentation } from './catalog-policy.js';
+import { buildProductSeoCopy, getVerifiedPartDecode } from './product-seo-copy.js';
+import { normalizeSpecEntries } from './spec-normalizer.js';
 
 const SITE_NAME = 'FPGACenter';
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL || 'https://fpgacenter.com';
@@ -20,8 +23,7 @@ const SITE_DESC = 'Sourcing for hard-to-find and obsolete electronic components 
 const SITE_TAGLINE = 'Obsolete & FPGA Component Sourcing';
 // Longer brand-positioning line for hero subtitles and OG descriptions where
 // truncation isn't a concern.
-const SITE_PITCH = 'Hard-to-find and obsolete electronic components, with deep FPGA, CPLD & IC inventory';
-const NON_CONFIRMED_STOCK_STATUSES = new Set(['obsolete', 'eol', 'nrnd']);
+const SITE_PITCH = 'Hard-to-find and obsolete electronic components, with deep FPGA, CPLD & IC catalogue coverage';
 
 // Warn if SITE_URL is still localhost in production — all canonical/sitemap URLs will be wrong
 if (process.env.NODE_ENV === 'production' && SITE_URL.includes('localhost')) {
@@ -45,17 +47,12 @@ export function productPath(partNumber, manufacturer) {
   return `/product/${mfrSlug}/${encodeURIComponent(partNumber)}`;
 }
 
-export function hasConfirmedStock(product) {
-  if (!product || NON_CONFIRMED_STOCK_STATUSES.has(product.status)) return false;
-  return product.stock != null && product.stock > 0;
+export function hasConfirmedStock() {
+  return false;
 }
 
-export function getAvailabilityText(product, { includeUnit = false } = {}) {
-  if (hasConfirmedStock(product)) {
-    return `${formatInt(product.stock)}${includeUnit ? ' pcs' : ''} In Stock`;
-  }
-  if (product?.status === 'obsolete' || product?.status === 'eol') return 'RFQ for sourcing';
-  return 'Available on request';
+export function getAvailabilityText() {
+  return 'Request a quote';
 }
 
 export function getAvailabilityTone(product) {
@@ -64,9 +61,8 @@ export function getAvailabilityTone(product) {
   return 'warning';
 }
 
-export function getSchemaAvailability(product) {
-  if (hasConfirmedStock(product)) return 'https://schema.org/InStock';
-  return 'https://schema.org/LimitedAvailability';
+export function getSchemaAvailability() {
+  return undefined;
 }
 
 function absoluteSiteUrl(url) {
@@ -89,33 +85,34 @@ function getProductSeoImage(product) {
   };
 }
 
+export function resolveEffectiveProduct(product, curatedSeo = null) {
+  if (!product) return product;
+  const seo = curatedSeo ?? (!/Stratix V/.test(product.catalogFamily || '') ? getCoreProductSeo(product) : null);
+  const mfrStatus = seo?.manufacturerStatus || '';
+  if (mfrStatus && product.status === 'active') {
+    if (/not recommended|nrnd|nrfnd/i.test(mfrStatus)) {
+      return { ...product, status: 'nrnd' };
+    }
+    if (/obsolete|no longer available|discontinued/i.test(mfrStatus)) {
+      return { ...product, status: 'obsolete' };
+    }
+  }
+  return product;
+}
+
 export function generateProductMeta(product) {
+  product = rfqProduct(product);
   const mfr = product.manufacturer || 'Electronic Component';
-  const encodedPN = encodeURIComponent(product.partNumber);
-  const stockLabel = hasConfirmedStock(product)
-    ? 'In Stock'
-    : (product.status === 'obsolete' || product.status === 'eol' ? 'RFQ' : 'Available');
-  const categoryName = product.category?.name || '';
 
   // Root layout appends " | FPGACenter". Do not add "Buy Online" — most of the
   // catalogue is RFQ, and Google rewrites titles that don't match the page.
-  const title = `${product.partNumber} - ${mfr} | ${stockLabel}`;
+  const curatedSeo = getCoreProductSeo(product);
+  const pilot = product.catalogContent?.state === 'approved' ? product.catalogContent : null;
+  const generatedCopy = buildProductSeoCopy(product, SITE_NAME);
+  const title = pilot?.title ? { absolute: pilot.title } : curatedSeo?.title || generatedCopy.title;
   const ogTitle = `${product.partNumber} - ${mfr}`;
 
-  const descParts = [`${product.partNumber} by ${mfr}`];
-  if (categoryName) descParts.push(`(${categoryName})`);
-  if (product.packageType) descParts.push(`in ${product.packageType} package`);
-  descParts.push('.');
-  if (hasConfirmedStock(product)) {
-    descParts.push(`${formatInt(product.stock)} units in stock.`);
-  } else if (product.status === 'obsolete' || product.status === 'eol') {
-    descParts.push('RFQ for verified sourcing.');
-  }
-  if (product.minPrice > 0) {
-    descParts.push(`From $${product.minPrice.toFixed(product.minPrice < 1 ? 4 : 2)}.`);
-  }
-  descParts.push(`Request a quote at ${SITE_NAME}.`);
-  const description = descParts.join(' ');
+  const description = pilot?.meta || curatedSeo?.description || generatedCopy.description;
   const productUrl = `${SITE_URL}${productPath(product.partNumber, product.manufacturer)}`;
 
   const meta = {
@@ -166,10 +163,12 @@ export function generateCategoryMeta(category, { page = 1 } = {}) {
   // listing and should consolidate onto the plain paginated URL.
   const canonicalUrl = page > 1 ? `${baseUrl}?page=${page}` : baseUrl;
 
-  // Title with product count for CTR — shows inventory scale
-  const titleBase = category.seoTitle || `${category.name} - Electronic Components`;
+  // Title precision — stay under SERP width budget (49 chars + " | FPGACenter" = 62)
+  const defaultBase = `${category.name} - Electronic Components`;
+  const titleBase = category.seoTitle || (defaultBase.length <= 49 ? defaultBase : `${category.name} Components`);
+  const pagedCandidate = `${titleBase} - Page ${page}`;
   const title = page > 1
-    ? `${titleBase} - Page ${page}`
+    ? (pagedCandidate.length <= 49 ? pagedCandidate : `${category.name} - Page ${page}`)
     : titleBase;
 
   return {
@@ -196,66 +195,32 @@ export function generateCategoryMeta(category, { page = 1 } = {}) {
 }
 
 export function generateProductJsonLd(product) {
+  product = resolveEffectiveProduct(rfqProduct(product));
   const productUrl = `${SITE_URL}${productPath(product.partNumber, product.manufacturer)}`;
-  const hasPrice = product.minPrice != null && product.minPrice > 0;
-  const priceValid = new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0];
+  const hasCustomDesc = product.description && !/^The \S+ is an? /i.test(String(product.description).trim());
+  const baseDescription = product.catalogContent?.state === 'approved'
+    ? product.catalogContent.description
+    : hasCustomDesc
+      ? product.description
+      : `${product.partNumber} by ${product.manufacturer || 'the listed manufacturer'}.`;
+  const descriptionText = [
+    baseDescription,
+    lifecyclePresentation(product).text,
+    product.engineeringSample ? 'Engineering Sample (ES) – not production qualified.' : '',
+    'Request a quote.',
+  ].filter(Boolean).join(' ');
 
-  // One Offer at the listed minPrice. A fabricated AggregateOffer lowPrice
-  // (minPrice * 0.58) and 0–1 day handling / FreeReturn shipping nodes were
-  // ineligible-or-worse for rich results: Google can suppress Product snippets
-  // when price or shipping does not match the page.
-  let offers;
-  if (hasPrice) {
-    offers = {
-      '@type': 'Offer',
-      url: productUrl,
-      availability: getSchemaAvailability(product),
-      itemCondition: 'https://schema.org/NewCondition',
-      seller: {
-        '@type': 'Organization',
-        name: SITE_NAME,
-        url: SITE_URL,
-      },
-      priceCurrency: 'USD',
-      price: product.minPrice,
-      priceValidUntil: priceValid,
-    };
-  }
-  // No price: emit NO offers node at all.
-  //
-  // This used to emit an Offer carrying availability and seller but no price.
-  // Google's Product documentation makes "price or priceSpecification.price"
-  // REQUIRED on an Offer, so that object was invalid structured data rather than
-  // merely incomplete — 116,775 products, 10,815 of them indexed, each reporting
-  // a "Missing field price" error in Search Console.
-  //
-  // `offers` itself is optional: Product needs one of review / aggregateRating /
-  // offers to be eligible for a rich result, and a part with no price cannot win
-  // a price rich result anyway. Dropping the node costs nothing and clears the
-  // error. Setting `price: 0` would be worse than either — in schema.org that
-  // states the part is free, which is not what an RFQ-only listing means.
-
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: product.partNumber,
-    description: product.description || `${product.partNumber}${product.manufacturer ? ` by ${product.manufacturer}` : ''} electronic component`,
-    // schema.org brand is the maker of the product. For rows filed under a
-    // distributor (Rochester Electronics et al.) the real brand is unknown, and
-    // naming the reseller was a false claim in structured data — omit instead.
-    brand: product.manufacturer && !isDistributorBrand(product.manufacturer) ? {
-      '@type': 'Brand',
-      name: product.manufacturer,
-    } : undefined,
-    sku: product.partNumber,
-    mpn: product.partNumber,
-    category: product.category?.name,
-    offers,
-  };
+  // schema.org brand is the maker of the product. For rows filed under a
+  // distributor (Rochester Electronics et al.) the real brand is unknown, and
+  // naming the reseller was a false claim in structured data — omit instead.
+  const brandObj = product.manufacturer && !isDistributorBrand(product.manufacturer) ? {
+    '@type': 'Brand',
+    name: product.manufacturer,
+  } : undefined;
 
   // Prefer exact photos; fall back to package-family representative images.
   const seoImage = getProductSeoImage(product);
-  jsonLd.image = seoImage?.url || `${SITE_URL}/og-image.png`;
+  const imageUrl = seoImage?.url || `${SITE_URL}/og-image.png`;
 
   // Additional properties for richer structured data
   const additionalProperties = [];
@@ -273,33 +238,72 @@ export function generateProductJsonLd(product) {
       value: product.mountType,
     });
   }
-  if (product.status) {
+  const lifecycleStatus = getStatusInfo(product.status, product).schemaLabel;
+  if (lifecycleStatus) {
     additionalProperties.push({
       '@type': 'PropertyValue',
       name: 'Lifecycle Status',
-      value: getStatusInfo(product.status).schemaLabel,
+      value: lifecycleStatus,
     });
   }
-  // Parse specs JSON and add key parameters
-  if (product.specs) {
-    try {
-      const specs = typeof product.specs === 'string' ? JSON.parse(product.specs) : product.specs;
-      Object.entries(specs).slice(0, 10).forEach(([key, value]) => {
-        if (value && String(value).length < 100) {
-          additionalProperties.push({
-            '@type': 'PropertyValue',
-            name: key.replace(/([A-Z])/g, ' $1').trim(),
-            value: String(value),
-          });
-        }
+  // Parse specs JSON and add clean, prioritized technical parameters
+  if (product.specs && !/Stratix V/.test(product.catalogFamily || '') && !['invalid', 'partial'].includes(product.pnSyntax)) {
+    const duplicatePropKeys = new Set([
+      'package type', 'package / case', 'mount type', 'mounting type', 'lifecycle status',
+    ]);
+    normalizeSpecEntries(product.specs)
+      .filter(([key, value]) => value.length < 100 && !duplicatePropKeys.has(key.toLowerCase()))
+      .slice(0, 12)
+      .forEach(([key, value]) => {
+        additionalProperties.push({
+          '@type': 'PropertyValue',
+          name: key,
+          value,
+        });
       });
-    } catch {}
   }
-  if (additionalProperties.length > 0) {
-    jsonLd.additionalProperty = additionalProperties;
+  const decoded = getVerifiedPartDecode(product);
+  if (decoded) {
+    const existingNames = new Set(additionalProperties.map(p => p.name.toLowerCase()));
+    if (decoded.family && !existingNames.has('device family')) {
+      additionalProperties.push({
+        '@type': 'PropertyValue',
+        name: 'Device Family',
+        value: decoded.family,
+      });
+    }
+    for (const seg of decoded.segments) {
+      if (seg.label && seg.meaning && seg.meaning.length < 120 && !existingNames.has(seg.label.toLowerCase())) {
+        existingNames.add(seg.label.toLowerCase());
+        additionalProperties.push({
+          '@type': 'PropertyValue',
+          name: seg.label,
+          value: `${seg.part}: ${seg.meaning}`,
+        });
+      }
+    }
   }
 
-  return jsonLd;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: `${product.partNumber} Specifications & Sourcing`,
+    url: productUrl,
+    description: descriptionText,
+    primaryImageOfPage: imageUrl,
+    mainEntity: {
+      '@type': 'Table',
+      name: `${product.partNumber} Technical Specifications`,
+      about: {
+        '@type': 'Thing',
+        name: product.partNumber,
+        identifier: product.partNumber,
+        ...(brandObj ? { brand: brandObj } : {}),
+        ...(product.category?.name ? { category: product.category.name } : {}),
+        ...(additionalProperties.length > 0 ? { additionalProperty: additionalProperties } : {}),
+      },
+    },
+  };
 }
 
 export function generateBreadcrumbJsonLd(items) {

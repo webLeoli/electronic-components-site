@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { productPath, SITE_URL, SITE_NAME, hasConfirmedStock, getAvailabilityText } from '@/lib/seo';
 import { FALLBACK_BRANDS } from '@/lib/fallbacks';
-import { manufacturerSlug } from '@/lib/manufacturer-canonical';
+import { manufacturerSlug, isDistributorBrand } from '@/lib/manufacturer-canonical';
 import { getStatusInfo } from '@/lib/product-status';
 import { truncateAtWord, formatInt } from '@/lib/text';
-import { LISTING_MAX_PAGES, buildPageList } from '@/lib/pagination';
+import { formatListingDescription } from '@/lib/catalog-policy';
+import { LISTING_MAX_PAGES, buildPageList, parseListingPage } from '@/lib/pagination';
 
 // Dynamic by inference (reads searchParams for pagination); page-independent
 // aggregates are cached per manufacturer below.
@@ -54,6 +55,15 @@ function parseSpecialties(str) {
   try { return JSON.parse(str); } catch { return []; }
 }
 
+function sanitizeTaxonomyText(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/\b100%\s*(?:original|genuine|authentic)\b/gi, 'traceable')
+    .replace(/\b(?:in[- ]stock|from stock|maintains deep stock)\b/gi, 'available via RFQ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 // This route is dynamic because it reads `searchParams.page` for pagination
 // and resolves manufacturer records from the database on demand. The
 // page-independent aggregate queries are cached per manufacturer below.
@@ -64,31 +74,44 @@ const getManufacturerStats = (name) => unstable_cache(
     // Every aggregate here excludes consolidated duplicates, matching the listing
     // query below — otherwise the header claims a part count the pagination can
     // never reach, and the category breakdown double-counts the same silicon.
-    const [totalProducts, categories, statusDist, inStockCount] = await Promise.all([
-      prisma.product.count({ where: { manufacturer: name, duplicateOfId: null } }),
-      prisma.$queryRawUnsafe(
-        `SELECT "categoryId", COUNT(*)::int as "_count" FROM "Product"
-          WHERE "manufacturer" = $1 AND "categoryId" IS NOT NULL AND "duplicateOfId" IS NULL
-          GROUP BY "categoryId"`,
-        name
-      ),
-      prisma.$queryRawUnsafe(
-        `SELECT "status", COUNT(*)::int as "cnt" FROM "Product"
-          WHERE "manufacturer" = $1 AND "duplicateOfId" IS NULL
-          GROUP BY "status" ORDER BY "cnt" DESC`,
-        name
-      ),
-      prisma.product.count({ where: { manufacturer: name, status: 'active', stock: { gt: 0 }, duplicateOfId: null } }),
-    ]);
+    // GROUPING SETS produces the grand total, per-category counts and per-status
+    // counts from one Product scan. The previous Promise.all issued four scans
+    // over the same brand; on Texas Instruments (76K rows) that made a cold
+    // manufacturer request take 0.4-0.9s even though the 20-row listing query
+    // itself takes less than 1ms.
+    const aggregateRows = await prisma.$queryRawUnsafe(
+      `SELECT "categoryId", "status",
+              GROUPING("categoryId")::int AS "categoryGrouping",
+              GROUPING("status")::int AS "statusGrouping",
+              COUNT(*)::int AS "cnt",
+              COUNT(*) FILTER (WHERE "status" = 'active' AND "stock" > 0)::int AS "inStock",
+              COUNT(*) FILTER (WHERE "indexable" = true)::int AS "indexableCount"
+         FROM "Product"
+        WHERE "manufacturer" = $1 AND "duplicateOfId" IS NULL AND "catalogState" = 'active'
+        GROUP BY GROUPING SETS (("categoryId"), ("status"), ())`,
+      name
+    );
+
+    const totalRow = aggregateRows.find(row => row.categoryGrouping === 1 && row.statusGrouping === 1);
+    const totalProducts = totalRow?.cnt || 0;
+    const inStockCount = totalRow?.inStock || 0;
+    const indexableCount = totalRow?.indexableCount || 0;
+    const categories = aggregateRows
+      .filter(row => row.categoryGrouping === 0 && row.categoryId != null)
+      .map(row => ({ categoryId: row.categoryId, _count: row.cnt, indexableCnt: row.indexableCount }));
+    const statusDist = aggregateRows
+      .filter(row => row.statusGrouping === 0 && row.status != null)
+      .map(row => ({ status: row.status, cnt: row.cnt, indexableCnt: row.indexableCount }))
+      .sort((a, b) => b.cnt - a.cnt);
 
     const categoryIds = categories.map(c => c.categoryId).filter(Boolean);
     const categoryData = categoryIds.length > 0
       ? await prisma.category.findMany({ where: { id: { in: categoryIds } }, select: { id: true, slug: true, name: true } })
       : [];
 
-    return { totalProducts, categories, statusDist, inStockCount, categoryData };
+    return { totalProducts, categories, statusDist, inStockCount, indexableCount, categoryData };
   },
-  ['manufacturer-stats', name],
+  ['manufacturer-stats-v3', name],
   { revalidate: 3600, tags: [`manufacturer:${name}`] }
 )();
 
@@ -101,19 +124,31 @@ const MAX_PAGES = LISTING_MAX_PAGES;
 export async function generateMetadata({ params, searchParams }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const page = Math.max(1, Math.min(parseInt(sp?.page) || 1, MAX_PAGES));
+  const page = parseListingPage(sp?.page, MAX_PAGES);
+  if (page === null) return { title: 'Page Not Found', robots: { index: false, follow: false } };
   const manufacturer = await getManufacturer(slug);
-  if (!manufacturer) return { title: 'Manufacturer Not Found' };
+  if (!manufacturer) return { title: 'Manufacturer Not Found', robots: { index: false, follow: false } };
 
   const specialties = parseSpecialties(manufacturer.specialties);
   const specText = specialties.length > 0 ? ` Specializing in ${specialties.slice(0, 3).join(', ')}.` : '';
-  const { totalProducts } = await getManufacturerStats(manufacturer.name);
+  const { totalProducts, indexableCount } = await getManufacturerStats(manufacturer.name);
+  if (!totalProducts) {
+    return { title: 'Manufacturer Not Found', robots: { index: false, follow: false } };
+  }
+  const isDistributor = isDistributorBrand(manufacturer.name);
+  const listingTotal = (isDistributor || indexableCount === 0) ? totalProducts : indexableCount;
+  const totalPages = Math.ceil(listingTotal / ITEMS_PER_PAGE);
+  if (page > 1 && page > totalPages) {
+    return { title: 'Page Not Found', robots: { index: false, follow: false } };
+  }
 
+  const fullPagedTitle = `${manufacturer.name} Electronic Components - Page ${page}`;
   const title = page > 1
-    ? `${manufacturer.name} Electronic Components - Page ${page}`
+    ? (fullPagedTitle.length <= 49 ? fullPagedTitle : `${manufacturer.name} - Page ${page}`)
     : `${manufacturer.name} Electronic Components`;
-  const description = manufacturer.description
-    ? truncateAtWord(manufacturer.description, 155)
+  const cleanDesc = sanitizeTaxonomyText(manufacturer.description);
+  const description = cleanDesc
+    ? truncateAtWord(cleanDesc, 155)
     : `Source ${manufacturer.name} electronic components at ${SITE_NAME}.${specText} Original parts, global sourcing, RFQ with no published MOQ.`;
   // Self-canonical for page 2+. The title already says "Page N"; canonicalising
   // it back to page 1 told Google the page was a duplicate of a page carrying a
@@ -140,53 +175,62 @@ export async function generateMetadata({ params, searchParams }) {
       images: [`${SITE_URL}/og-image.png`],
     },
     alternates: { canonical: canonicalUrl },
-    ...(totalProducts === 0 ? { robots: { index: false, follow: true } } : {}),
+    ...(totalProducts === 0 || indexableCount === 0 || isDistributor || page > 1 ? { robots: { index: false, follow: true } } : {}),
   };
 }
 
 export default async function ManufacturerPage({ params, searchParams }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const page = Math.max(1, Math.min(parseInt(sp?.page) || 1, MAX_PAGES));
+  const page = parseListingPage(sp?.page, MAX_PAGES);
+  if (page === null) notFound();
 
   const manufacturer = await getManufacturer(slug);
   if (!manufacturer) notFound();
 
   const specialties = parseSpecialties(manufacturer.specialties);
 
-  const [stats, products] = await Promise.all([
-    getManufacturerStats(manufacturer.name),
-    prisma.product.findMany({
-      // duplicateOfId: null — a consolidated row would list a part whose link
+  const stats = await getManufacturerStats(manufacturer.name);
+  const { totalProducts, categories, statusDist, inStockCount, indexableCount, categoryData } = stats;
+  const isDistributor = isDistributorBrand(manufacturer.name);
+  if (!totalProducts) notFound();
+
+  const listingTotal = (isDistributor || indexableCount === 0) ? totalProducts : indexableCount;
+  const totalPages = Math.ceil(listingTotal / ITEMS_PER_PAGE);
+  if (page > 1 && page > totalPages) notFound();
+
+  const productWhere = (isDistributor || indexableCount === 0)
+    ? { manufacturer: manufacturer.name, duplicateOfId: null, catalogState: 'active' }
+    : { manufacturer: manufacturer.name, duplicateOfId: null, catalogState: 'active', indexable: true };
+
+  const products = await prisma.product.findMany({
+      // duplicateOfId: null, catalogState: 'active' — a consolidated row would list a part whose link
       // 301s straight back to the row above it (see dedupe-part-numbers.mjs).
-      where: { manufacturer: manufacturer.name, duplicateOfId: null },
+      where: productWhere,
       // Explicit select keeps specs/datasheet blobs out of the 20-row page.
       select: {
         partNumber: true, manufacturer: true, description: true, packageType: true,
-        mountType: true, status: true, minPrice: true, stock: true, moq: true,
+        mountType: true, status: true, lifecycle: true, lifecycleConfidence: true, engineeringSample: true, minPrice: true, stock: true, moq: true,
         imageUrl: true, category: { select: { slug: true, name: true } },
       },
-      orderBy: { partNumber: 'asc' },
+      orderBy: [{ indexable: 'desc' }, { partNumber: 'asc' }],
       skip: (page - 1) * ITEMS_PER_PAGE,
       take: ITEMS_PER_PAGE,
-    }),
-  ]);
-  const { totalProducts, categories, statusDist, inStockCount, categoryData } = stats;
+    });
 
-  // A brand with nothing to list is not a page. getManufacturer() resolves through
-  // three sources — the Manufacturer row, a 24h-cached DISTINCT of product brands,
-  // and FALLBACK_BRANDS — and any of them can go stale after a merge or a brand
-  // deletion, which is how 35 "0 products" pages ended up in the sitemap. Checking
-  // the count here closes all three at once instead of trusting each source.
-  if (!totalProducts) notFound();
   if (page > 1 && products.length === 0) notFound();
 
-  const totalPages = Math.min(Math.ceil(totalProducts / ITEMS_PER_PAGE), MAX_PAGES);
-
   const categoryMap = Object.fromEntries(categoryData.map(c => [c.id, c]));
+  const useIndexableOnly = !isDistributor && indexableCount > 0;
+  const displayCategories = useIndexableOnly
+    ? categories.map(c => ({ ...c, _count: c.indexableCnt })).filter(c => c._count > 0)
+    : categories;
+  const displayStatusDist = useIndexableOnly
+    ? statusDist.map(s => ({ status: s.status, cnt: s.indexableCnt }))
+    : statusDist;
 
   // Status distribution
-  const statusMap = Object.fromEntries(statusDist.map(s => [s.status, s.cnt]));
+  const statusMap = Object.fromEntries(displayStatusDist.map(s => [s.status, s.cnt]));
   const activeCount = statusMap['active'] || 0;
   const eolCount = (statusMap['eol'] || 0) + (statusMap['obsolete'] || 0);
 
@@ -201,21 +245,33 @@ export default async function ManufacturerPage({ params, searchParams }) {
     ],
   };
 
-  const brandLd = {
+  const cleanHeroDesc = sanitizeTaxonomyText(manufacturer.description);
+  const cleanStockNote = sanitizeTaxonomyText(manufacturer.stockNote);
+  const topCatNames = displayCategories
+    .slice()
+    .sort((a, b) => b._count - a._count)
+    .slice(0, 3)
+    .map(cat => categoryMap[cat.categoryId]?.name)
+    .filter(Boolean);
+  const fallbackHeroDesc = listingTotal > 0
+    ? `${SITE_NAME} lists ${formatInt(listingTotal)} ${manufacturer.name} part numbers${topCatNames.length > 0 ? ` across ${topCatNames.join(', ')}` : ''}${eolCount > 0 ? `, including ${formatInt(eolCount)} EOL/obsolete references` : ''}. Request a quote for availability, lead time, and lot/date-code verification.`
+    : '';
+
+  const brandLd = !isDistributor ? {
     '@context': 'https://schema.org',
     '@type': 'Brand',
     name: manufacturer.name,
     url: `${SITE_URL}/manufacturer/${manufacturer.slug}`,
-    ...(manufacturer.description ? { description: manufacturer.description } : {}),
+    ...(cleanHeroDesc ? { description: cleanHeroDesc } : fallbackHeroDesc ? { description: fallbackHeroDesc } : {}),
     ...(manufacturer.website ? { sameAs: manufacturer.website } : {}),
     ...(manufacturer.founded ? { foundingDate: manufacturer.founded } : {}),
-  };
+  } : null;
 
   const itemListLd = products.length > 0 ? {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     name: `${manufacturer.name} Electronic Components`,
-    numberOfItems: totalProducts,
+    numberOfItems: listingTotal,
     itemListElement: products.slice(0, 10).map((p, i) => ({
       '@type': 'ListItem',
       position: i + 1,
@@ -224,42 +280,13 @@ export default async function ManufacturerPage({ params, searchParams }) {
     })),
   } : null;
 
-  // FAQ for SEO — skip empty catalogues so Google does not index "stocks 0".
-  const faqs = [];
-  if (totalProducts > 0) {
-    faqs.push({
-      q: `Where can I buy ${manufacturer.name} electronic components?`,
-      a: `${SITE_NAME} lists ${formatInt(totalProducts)} ${manufacturer.name} part numbers with ${formatInt(inStockCount)} currently in stock. Submit an RFQ for availability, lead time, and pricing.`,
-    });
-    if (eolCount > 0) {
-      faqs.push({
-        q: `Can I still get obsolete ${manufacturer.name} parts?`,
-        a: `Yes. ${SITE_NAME} specializes in sourcing hard-to-find and obsolete components. We have ${formatInt(eolCount)} end-of-life/obsolete ${manufacturer.name} part numbers in our database, many available from verified stock or through our global sourcing network.`,
-      });
-    }
-    if (specialties.length > 0) {
-      faqs.push({
-        q: `What types of ${manufacturer.name} products does ${SITE_NAME} carry?`,
-        a: `We list ${manufacturer.name} products across ${categoryData.length} categories including ${specialties.slice(0, 4).join(', ')}. Browse our full catalog or contact our sourcing team for any specific ${manufacturer.name} part number.`,
-      });
-    }
-  }
-
-  const faqLd = faqs.length > 0 ? {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: faqs.map(f => ({
-      '@type': 'Question', name: f.q,
-      acceptedAnswer: { '@type': 'Answer', text: f.a },
-    })),
-  } : null;
+  const buildPageUrl = (p) => (p <= 1 ? `/manufacturer/${slug}` : `/manufacturer/${slug}?page=${p}`);
 
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(brandLd) }} />
+      {brandLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(brandLd) }} />}
       {itemListLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListLd) }} />}
-      {faqLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />}
 
       <div className="container" style={{ paddingTop: 'var(--space-lg)', paddingBottom: 'var(--space-3xl)' }}>
         {/* Breadcrumb */}
@@ -272,7 +299,7 @@ export default async function ManufacturerPage({ params, searchParams }) {
         </nav>
 
         {/* ── Hero Section ── */}
-        <div style={{
+        <div className="manufacturer-profile" style={{
           background: 'linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(59,130,246,0.06) 100%)',
           borderRadius: 'var(--radius-xl)',
           padding: 'var(--space-xl) var(--space-2xl)',
@@ -283,7 +310,7 @@ export default async function ManufacturerPage({ params, searchParams }) {
             <div className="manufacturer-logo-placeholder" style={{ fontSize: '36px', width: '80px', height: '80px', flexShrink: 0 }}>
               {manufacturer.name.charAt(0)}
             </div>
-            <div style={{ flex: 1, minWidth: '280px' }}>
+            <div style={{ flex: '1 1 280px', minWidth: 0 }}>
               <h1 style={{ fontSize: '28px', fontWeight: 800, marginBottom: '4px' }}>{manufacturer.name}</h1>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-md)', alignItems: 'center', marginBottom: 'var(--space-md)' }}>
                 {manufacturer.headquarters && (
@@ -299,9 +326,9 @@ export default async function ManufacturerPage({ params, searchParams }) {
                   </a>
                 )}
               </div>
-              {manufacturer.description && (
+              {(cleanHeroDesc || fallbackHeroDesc) && (
                 <p style={{ fontSize: '14px', lineHeight: 1.8, color: 'var(--color-text-secondary)', margin: 0 }}>
-                  {manufacturer.description}
+                  {cleanHeroDesc || fallbackHeroDesc}
                 </p>
               )}
             </div>
@@ -311,15 +338,15 @@ export default async function ManufacturerPage({ params, searchParams }) {
         {/* ── Quick Stats ── */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 'var(--space-md)', marginBottom: 'var(--space-xl)' }}>
           <div className="card" style={{ padding: 'var(--space-md)', textAlign: 'center' }}>
-            <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--color-accent)' }}>{formatInt(totalProducts)}</div>
+            <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--color-accent)' }}>{formatInt(listingTotal)}</div>
             <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Total Parts</div>
           </div>
           <div className="card" style={{ padding: 'var(--space-md)', textAlign: 'center' }}>
-            <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--color-success)' }}>{formatInt(inStockCount)}</div>
-            <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>In Stock</div>
+            <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--color-success)' }}>RFQ</div>
+            <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Request a quote</div>
           </div>
           <div className="card" style={{ padding: 'var(--space-md)', textAlign: 'center' }}>
-            <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--color-text-primary)' }}>{categoryData.length}</div>
+            <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--color-text-primary)' }}>{displayCategories.filter(c => categoryMap[c.categoryId]).length}</div>
             <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Categories</div>
           </div>
           <div className="card" style={{ padding: 'var(--space-md)', textAlign: 'center' }}>
@@ -347,7 +374,7 @@ export default async function ManufacturerPage({ params, searchParams }) {
         )}
 
         {/* ── Sourcing Note ── */}
-        {manufacturer.stockNote && (
+        {cleanStockNote && (
           <div style={{
             background: 'rgba(34,197,94,0.06)',
             border: '1px solid rgba(34,197,94,0.2)',
@@ -359,7 +386,7 @@ export default async function ManufacturerPage({ params, searchParams }) {
               ✅ Why Source {manufacturer.name} from {SITE_NAME}
             </h2>
             <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.7, margin: 0 }}>
-              {manufacturer.stockNote}
+              {cleanStockNote}
             </p>
             <div style={{ display: 'flex', gap: 'var(--space-md)', marginTop: 'var(--space-md)', flexWrap: 'wrap' }}>
               <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>✓ Originality review</span>
@@ -371,17 +398,18 @@ export default async function ManufacturerPage({ params, searchParams }) {
         )}
 
         {/* ── Category Distribution ── */}
-        {categories.length > 0 && (
+        {displayCategories.length > 0 && (
           <div style={{ marginBottom: 'var(--space-xl)' }}>
             <h2 className="product-section-title">{manufacturer.name} Product Categories</h2>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-sm)', marginTop: 'var(--space-md)' }}>
-              {categories
+              {displayCategories
+                .slice()
                 .sort((a, b) => b._count - a._count)
                 .map(cat => {
                   const catInfo = categoryMap[cat.categoryId];
                   if (!catInfo) return null;
                   return (
-                    <Link key={cat.categoryId} href={`/category/${catInfo.slug}`} className="manufacturer-cat-badge">
+                    <Link key={cat.categoryId} href={`/category/${catInfo.slug}`} prefetch={false} className="manufacturer-cat-badge">
                       {catInfo.name} <span className="count">({cat._count})</span>
                     </Link>
                   );
@@ -401,7 +429,7 @@ export default async function ManufacturerPage({ params, searchParams }) {
         {products.length > 0 ? (
           <>
             <div className="table-wrapper">
-              <table className="table" id="manufacturer-products-table">
+              <table className="table catalog-table" role="table" id="manufacturer-products-table">
                 <thead>
                   <tr>
                     <th>Part Number</th>
@@ -417,37 +445,37 @@ export default async function ManufacturerPage({ params, searchParams }) {
                 <tbody>
                   {products.map(product => (
                     <tr key={product.partNumber}>
-                      <td className="part-number">
+                      <td data-label="Part" className="part-number">
                         <Link href={productPath(product.partNumber, product.manufacturer)}>{product.partNumber}</Link>
                       </td>
-                      <td>
+                      <td data-label="Category">
                         {product.category ? (
-                          <Link href={`/category/${product.category.slug}`} style={{ color: 'var(--color-text-secondary)' }}>
+                          <Link href={`/category/${product.category.slug}`} prefetch={false} style={{ color: 'var(--color-text-secondary)' }}>
                             {product.category.name}
                           </Link>
                         ) : '—'}
                       </td>
-                      <td style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {product.description}
+                      <td data-label="Description" style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {formatListingDescription(product)}
                       </td>
-                      <td style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                      <td data-label="Package" style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
                         {product.packageType || '—'}
                       </td>
-                      <td>
+                      <td data-label="Availability">
                         <span className={hasConfirmedStock(product) ? 'text-success' : 'text-muted'}>
                           {getAvailabilityText(product)}
                         </span>
                       </td>
-                      <td style={{ fontWeight: 600 }}>
-                        {product.minPrice > 0 ? `$${product.minPrice.toFixed(product.minPrice < 1 ? 4 : 2)}` : 'RFQ'}
+                      <td data-label="Price" style={{ fontWeight: 600 }}>
+                        {'RFQ'}
                       </td>
-                      <td>
-                        <span className={`badge ${getStatusInfo(product.status).badgeClass}`}>
-                          {getStatusInfo(product.status).short}
+                      <td data-label="Lifecycle">
+                        <span className={`badge ${getStatusInfo(product.status, product).badgeClass}`}>
+                          {getStatusInfo(product.status, product).short}
                         </span>
                       </td>
-                      <td>
-                        <Link href={`/rfq?part=${encodeURIComponent(product.partNumber)}`} className="btn btn-outline btn-sm">RFQ</Link>
+                      <td className="catalog-row-action">
+                        <Link href={`/rfq?part=${encodeURIComponent(product.partNumber)}`} rel="nofollow" className="btn btn-outline btn-sm">RFQ</Link>
                       </td>
                     </tr>
                   ))}
@@ -458,7 +486,7 @@ export default async function ManufacturerPage({ params, searchParams }) {
             {totalPages > 1 && (
               <div className="pagination">
                 {page > 1 && (
-                  <Link href={`/manufacturer/${slug}?page=${page - 1}`} className="pagination-btn">← Prev</Link>
+                  <Link href={buildPageUrl(page - 1)} className="pagination-btn">← Prev</Link>
                 )}
                 {/* Shared with /category: a sliding 7-page window never
                     reached the far end of a 5,300-page listing like Rochester
@@ -467,14 +495,14 @@ export default async function ManufacturerPage({ params, searchParams }) {
                   typeof p === 'string' ? (
                     <span key={`dots-${i}`} className="pagination-dots">{p}</span>
                   ) : (
-                    <Link key={p} href={`/manufacturer/${slug}?page=${p}`}
+                    <Link key={p} href={buildPageUrl(p)}
                       className={`pagination-btn ${p === page ? 'active' : ''}`}>
                       {p}
                     </Link>
                   )
                 )}
                 {page < totalPages && (
-                  <Link href={`/manufacturer/${slug}?page=${page + 1}`} className="pagination-btn">Next →</Link>
+                  <Link href={buildPageUrl(page + 1)} className="pagination-btn">Next →</Link>
                 )}
               </div>
             )}
@@ -485,21 +513,6 @@ export default async function ManufacturerPage({ params, searchParams }) {
             <h3>No products listed yet</h3>
             <p>We&apos;re adding {manufacturer.name} products. Submit an RFQ to source any part.</p>
             <Link href="/rfq" className="btn btn-primary" style={{ marginTop: 'var(--space-md)' }}>Submit RFQ</Link>
-          </div>
-        )}
-
-        {/* ── FAQ Section ── */}
-        {faqs.length > 0 && (
-          <div style={{ marginTop: 'var(--space-2xl)' }}>
-            <h2 className="product-section-title">Frequently Asked Questions</h2>
-            <div className="product-faq-list" style={{ marginTop: 'var(--space-md)' }}>
-              {faqs.map((faq, i) => (
-                <details key={i} className="product-faq-item" open={i === 0}>
-                  <summary className="product-faq-q">{faq.q}</summary>
-                  <p className="product-faq-a">{faq.a}</p>
-                </details>
-              ))}
-            </div>
           </div>
         )}
 

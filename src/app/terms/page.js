@@ -5,7 +5,7 @@ export const metadata = {
   title: 'Terms & Conditions',
   description: 'Read the terms and conditions governing the use of FPGACenter services, product sales, returns, and warranties.',
   alternates: { canonical: `${SITE_URL}/terms` },
-  robots: { index: true, follow: true },
+  robots: { index: false, follow: true },
   openGraph: {
     title: `Terms & Conditions | ${SITE_NAME}`,
     description: 'Terms and conditions for FPGACenter electronic component distribution services.',
@@ -41,7 +41,7 @@ const SECTIONS = [
   },
   {
     title: '5. Shipping and Delivery',
-    content: `Shipping terms are EXW (Ex Works) unless otherwise agreed. Risk of loss passes to the buyer upon delivery to the carrier. FPGACenter offers various shipping methods including DHL, FedEx, UPS, and sea freight. Shipping costs are calculated based on weight, dimensions, and destination. Insurance coverage is included at no additional charge for all shipments. See our Shipping page for detailed delivery information.`,
+    content: `Shipping terms are EXW (Ex Works) unless otherwise agreed. Risk of loss passes to the buyer upon delivery to the carrier. FPGACenter offers various shipping methods including DHL, FedEx, UPS, and sea freight. Shipping costs are calculated based on weight, dimensions, and destination. Transit insurance can be arranged upon buyer request as specified in the quotation. See our Shipping page for detailed delivery information.`,
   },
   {
     title: '6. Returns and Refunds',
@@ -53,7 +53,7 @@ const SECTIONS = [
   },
   {
     title: '8. Quality Assurance',
-    content: `All products undergo inspection and testing in accordance with our ISO 9001:2015 quality management system. Components are sourced from authorized distributors, original manufacturers, and vetted independent suppliers. We maintain full traceability documentation for all products. Certificates of Conformance (CoC) are available upon request. Counterfeit components are strictly prohibited in our supply chain.`,
+    content: `Products sourced outside direct franchise channels undergo incoming inspection aligned with IDEA-STD-1010 and ISO 9001-referenced quality controls. Components are sourced from authorized distributors, original manufacturers, and vetted specialty suppliers. Lot documentation and Certificates of Conformance (CoC) are confirmed per order scope prior to shipment. Counterfeit components are strictly prohibited in our supply chain.`,
   },
   {
     title: '9. Intellectual Property',

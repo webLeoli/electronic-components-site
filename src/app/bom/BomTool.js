@@ -225,7 +225,7 @@ IRF540NPBF,Infineon,300,N-Channel MOSFET`}
                       <td><input type="checkbox" checked={line.selected} onChange={() => toggleLine(i)} /></td>
                       <td style={{ color: 'var(--color-text-muted)', fontSize: '12px' }}>{i + 1}</td>
                       <td className="part-number">
-                        <Link href={`/search?q=${encodeURIComponent(line.partNumber)}`}>{line.partNumber}</Link>
+                        <Link href={`/search?q=${encodeURIComponent(line.partNumber)}`} rel="nofollow">{line.partNumber}</Link>
                       </td>
                       <td>{line.manufacturer || '—'}</td>
                       <td>{line.qty}</td>

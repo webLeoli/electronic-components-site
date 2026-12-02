@@ -28,7 +28,7 @@ export default function Footer() {
               and quote options.
             </p>
             <div className="footer-trust-row">
-              <span>ISO 9001</span>
+              <span>ISO 9001-aligned</span>
               <span>IDEA-1010 aligned</span>
               <span>Traceability</span>
             </div>
@@ -38,11 +38,11 @@ export default function Footer() {
             <h4>Products</h4>
             <Link href="/fpga-sourcing">FPGA &amp; CPLD Sourcing</Link>
             <Link href="/robotics-sourcing">Robotics Alternatives</Link>
-            <Link href="/category/embedded">Embedded &amp; Programmable</Link>
-            <Link href="/category/power-management">Power Management</Link>
-            <Link href="/category/memory">Memory ICs</Link>
-            <Link href="/category/analog">Analog &amp; Mixed Signal</Link>
-            <Link href="/category/interface">Interface &amp; Communication</Link>
+            <Link href="/category/embedded" prefetch={false}>Embedded &amp; Programmable</Link>
+            <Link href="/category/power-management" prefetch={false}>Power Management</Link>
+            <Link href="/category/memory" prefetch={false}>Memory ICs</Link>
+            <Link href="/category/analog" prefetch={false}>Analog &amp; Mixed Signal</Link>
+            <Link href="/category/interface" prefetch={false}>Interface &amp; Communication</Link>
             <Link href="/category">All Categories</Link>
           </div>
 
@@ -50,11 +50,12 @@ export default function Footer() {
             <h4>Procurement</h4>
             <Link href="/rfq">Request a Quote</Link>
             <Link href="/bom">Upload BOM</Link>
+            <Link href="/tools">Engineering Tools</Link>
             <Link href="/tools/fpga-part-number-decoder">FPGA Part Number Decoder</Link>
             <Link href="/robotics-sourcing/fpga-logic">Robotics FPGA Alternatives</Link>
             <Link href="/fpga-sourcing/xilinx-spartan-6">Spartan-6 Sourcing</Link>
             <Link href="/fpga-sourcing/altera-cyclone">Cyclone FPGA Sourcing</Link>
-            <Link href="/search">Part Search</Link>
+            <Link href="/search" rel="nofollow">Part Search</Link>
             <Link href="/manufacturers">Manufacturers</Link>
             <Link href="/quality">Quality Assurance</Link>
           </div>

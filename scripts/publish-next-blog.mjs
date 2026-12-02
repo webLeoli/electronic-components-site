@@ -2,12 +2,10 @@
  * Publish the next queued blog draft, no more often than once per interval.
  *
  * Queue order follows the numeric filenames in docs/blog-drafts, EXCEPT that
- * drafts carrying `priority: 1` in their frontmatter jump the queue and use
- * the shorter PRIORITY_PUBLISH_INTERVAL_HOURS (default 12h) instead of the
- * normal BLOG_PUBLISH_INTERVAL_HOURS (default 48h). This lets a batch of
- * high-traffic evergreen articles roll out over a few days without waiting
- * behind the long sourcing-guide queue — and without publishing all at once,
- * which would look like scaled content dumping.
+ * drafts carrying `priority: 1` in their frontmatter jump the queue. Priority
+ * changes ordering only: every article still observes the same publication
+ * interval so a priority batch cannot accidentally become a daily content
+ * dump.
  *
  * Published posts are ignored, so re-running is safe and future numbered
  * drafts join the end of the queue automatically.
@@ -26,16 +24,11 @@ const prisma = new PrismaClient();
 const dryRun = process.argv.includes('--dry-run');
 const draftsDir = join(process.cwd(), 'docs', 'blog-drafts');
 const intervalHours = Number(process.env.BLOG_PUBLISH_INTERVAL_HOURS || 48);
-const priorityIntervalHours = Number(process.env.PRIORITY_PUBLISH_INTERVAL_HOURS || 12);
 const timerToleranceMs = 5 * 60 * 1000;
 
 if (!Number.isFinite(intervalHours) || intervalHours < 1) {
   throw new Error('BLOG_PUBLISH_INTERVAL_HOURS must be a positive number');
 }
-if (!Number.isFinite(priorityIntervalHours) || priorityIntervalHours < 1) {
-  throw new Error('PRIORITY_PUBLISH_INTERVAL_HOURS must be a positive number');
-}
-
 function queuedSlugs() {
   return readdirSync(draftsDir)
     .filter(file => file.endsWith('.md'))
@@ -84,9 +77,7 @@ async function publishNext(latest) {
     return;
   }
 
-  // The interval belongs to the CANDIDATE: a priority draft may publish sooner
-  // after the previous post than a normal one.
-  const effectiveIntervalMs = (next.priority > 0 ? priorityIntervalHours : intervalHours) * 60 * 60 * 1000;
+  const effectiveIntervalMs = intervalHours * 60 * 60 * 1000;
   if (latest?.publishedAt) {
     const elapsedMs = Date.now() - latest.publishedAt.getTime();
     // The systemd timer can fire a few seconds earlier than it did on the

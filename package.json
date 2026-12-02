@@ -16,9 +16,16 @@
     "db:maintain": "node scripts/flag-programmable-logic.mjs",
     "db:search-indexes": "node scripts/add-search-indexes.mjs",
     "blog:publish-next": "node scripts/publish-next-blog.mjs",
-    "data:purge-pii": "node scripts/purge-pii.mjs"
+    "data:purge-pii": "node scripts/purge-pii.mjs",
+    "catalog:inventory": "node scripts/catalog-export-inventory.mjs",
+    "catalog:prepare": "python scripts/prepare-catalog-clean.py",
+    "catalog:import": "node scripts/import-catalog-clean.mjs",
+    "catalog:pilot": "python scripts/build-stratix-pilot.py",
+    "catalog:build": "node scripts/catalog-run.mjs build",
+    "catalog:preview": "node scripts/catalog-run.mjs start"
   },
   "dependencies": {
+    "htmlparser2": "^10.1.0",
     "@anthropic-ai/sdk": "^0.115.0",
     "@prisma/client": "5.22.0",
     "bcryptjs": "^3.0.3",

@@ -13,6 +13,12 @@ export const metadata = {
     type: 'website',
     images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: `${SITE_NAME} Tools` }],
   },
+  twitter: {
+    card: 'summary_large_image',
+    title: `Free Engineering & Sourcing Tools | ${SITE_NAME}`,
+    description: 'FPGA part number decoder, BOM quote tool, and sourcing guides — free tools for electronics engineers and buyers.',
+    images: [`${SITE_URL}/og-image.png`],
+  },
 };
 
 const TOOLS = [

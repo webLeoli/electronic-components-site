@@ -19,6 +19,7 @@ const JOURNEY_KEY = 'fpgacenter_journey'; // Separate key for full page path (la
 const MAX_PRODUCT_VIEWS = 50;
 const MAX_SEARCHES = 20;
 const MAX_JOURNEY_STEPS = 100;
+const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 
 // ============================================================
 // Ad Click ID Detection — works without UTM tags
@@ -291,6 +292,25 @@ export function initTracker() {
     fresh.searchQueries = tracker.searchQueries || [];
     fresh.pageViews = tracker.pageViews || 0;
     tracker = fresh;
+  }
+
+  // localStorage survives browser restarts, so sessionStart cannot be allowed
+  // to run forever. Without an inactivity boundary an RFQ submitted days later
+  // reported a 929,979-second "session" and mixed several visits into one
+  // journey. Keep first/last-touch attribution, but reset session behavior after
+  // 30 minutes with no page view (GA's conventional session boundary).
+  const now = Date.now();
+  const lastVisitAt = Date.parse(tracker.lastVisit || '');
+  if (Number.isFinite(lastVisitAt) && now - lastVisitAt > SESSION_TIMEOUT_MS) {
+    tracker.productViews = [];
+    tracker.categoryViews = [];
+    tracker.searchQueries = [];
+    tracker.pageViews = 0;
+    tracker.sessionStart = now;
+    tracker.rfqTrigger = null;
+    saveJourney([]);
+  } else if (!Number.isFinite(tracker.sessionStart)) {
+    tracker.sessionStart = now;
   }
 
   const url = new URL(window.location.href);

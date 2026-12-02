@@ -48,6 +48,8 @@
 // scripts/*.mjs import this file through plain node, which does not resolve
 // extensionless specifiers the way the Next bundler does.
 import { getProductRepresentativeImage } from './product-image-resolver.js';
+import { isJunkSpecValue, isExcludedSpecKey } from './spec-normalizer.js';
+import { decodePartNumber } from './fpga-part-decode.js';
 
 // Indexing cut-off, calibrated against the distribution this file produces.
 // Lives here so the app (lib/indexing-policy.js) and the batch scorer
@@ -232,7 +234,7 @@ function scoreDescription(description) {
 
   // Non-templated copy: rescale the 0-30 sub-scores onto the 5-point budget.
   const raw = length + diversity + keywords;
-  const total = Math.min(5, Math.round((raw / 30) * 5));
+  const total = Math.min(4, Math.round((raw / 30) * 4));
   return { total, length, diversity, keywords, generated: false };
 }
 
@@ -269,31 +271,25 @@ function scoreSpecs(specsStr) {
     return { total: 0, keyCount: 0, valueQuality: 0 };
   }
 
-  const entries = Object.entries(specs);
+  const entries = Object.entries(specs).filter(([k]) => !isExcludedSpecKey(k));
   const present = entries.length;
 
-  // Values a feed writes to mean "we don't know": they are not specifications
-  // and must not earn specification credit.
-  const meaningfulValues = entries.filter(([, v]) => {
-    const val = String(v).trim();
-    return val.length > 0 && val !== '-' && val !== '—' && val !== 'N/A' && val !== 'n/a'
-      && val !== 'NA' && val !== 'null' && val !== 'TBD' && val !== '?';
-  }).length;
+  // Values a feed writes to mean "we don't know" or scraped competitor junk:
+  // they are not specifications and must not earn specification credit.
+  const meaningfulValues = entries.filter(([, v]) => !isJunkSpecValue(v)).length;
 
-  // --- Key count score (0-28), over FILLED keys ---
+  // --- Key count score (0-33), over FILLED keys ---
+  // Calibrated so concise 10-15 spec FPGA datasheets are not penalized vs 26-key generic LDOs.
   const count = meaningfulValues;
   let keyCount = 0;
-  if (count >= 26) keyCount = 28;
-  else if (count >= 24) keyCount = 25;
-  else if (count >= 22) keyCount = 22;
-  else if (count >= 20) keyCount = 19;
-  else if (count >= 18) keyCount = 16;
-  else if (count >= 16) keyCount = 13;
-  else if (count >= 14) keyCount = 10;
-  else if (count >= 11) keyCount = 7;
-  else if (count >= 7) keyCount = 5;
-  else if (count >= 4) keyCount = 3;
-  else if (count >= 1) keyCount = 1;
+  if (count >= 24) keyCount = 33;
+  else if (count >= 20) keyCount = 30;
+  else if (count >= 16) keyCount = 27;
+  else if (count >= 12) keyCount = 24;
+  else if (count >= 9) keyCount = 20;
+  else if (count >= 6) keyCount = 13;
+  else if (count >= 3) keyCount = 7;
+  else if (count >= 1) keyCount = 3;
 
   // --- Value quality score (0-12) ---
   // Share of the feed's own key set that is actually populated. Still ratio
@@ -302,31 +298,43 @@ function scoreSpecs(specsStr) {
   const valueQuality = Math.round(meaningfulRatio * 12);
 
   const total = keyCount + valueQuality;
-  return { total: Math.min(40, total), keyCount, valueQuality, filledKeys: count, presentKeys: present };
+  return { total: Math.min(45, total), keyCount, valueQuality, filledKeys: count, presentKeys: present };
 }
 
 /**
- * Score pricing data (0-18).
+ * Score pricing data (0) — retained for backward compatibility; feed prices are
+ * never displayed on RFQ pages and must not bias crawl/indexing priority.
  */
-function scorePricing(minPrice) {
-  if (minPrice == null) return { total: 0 };
-  if (minPrice > 0) return { total: 18 };
-  return { total: 6 }; // price = 0 but field exists
+function scorePricing(_minPrice) {
+  return { total: 0 };
 }
 
 /**
- * Score datasheet availability (0-15).
- * Only 383 products currently carry one, which makes it the single strongest
- * differentiator available today.
+ * Score datasheet availability (0-18).
  */
 function scoreDatasheet(datasheet) {
   if (!datasheet || typeof datasheet !== 'string') return { total: 0 };
   const ds = datasheet.trim();
   if (ds.length === 0) return { total: 0 };
   // Valid URL gets full points
-  if (ds.startsWith('http://') || ds.startsWith('https://')) return { total: 15 };
+  if (ds.startsWith('http://') || ds.startsWith('https://')) return { total: 18 };
   // Has some value but not a proper URL (e.g., local path) — partial credit
   return { total: 6 };
+}
+
+/**
+ * Score domain fit & decodable ordering evidence (0-20).
+ */
+function scoreDomainFit(product) {
+  let total = 0;
+  if (product?.isProgrammableLogic) total += 14;
+  if (product?.partNumber && !['invalid', 'partial'].includes(product?.pnSyntax)) {
+    const decoded = decodePartNumber(product.partNumber);
+    if (decoded && !decoded.partial && Array.isArray(decoded.segments) && decoded.segments.length > 0) {
+      total += 6;
+    }
+  }
+  return { total: Math.min(20, total) };
 }
 
 /**
@@ -346,14 +354,14 @@ function scoreDatasheet(datasheet) {
  * Accepts a product object; a bare string is still treated as an exact image URL
  * so existing callers and tests keep working.
  */
-const REPRESENTATIVE_IMAGE_POINTS = { high: 6, medium: 4, low: 2 };
+const REPRESENTATIVE_IMAGE_POINTS = { high: 4, medium: 3, low: 1 };
 
 function scoreImage(productOrUrl) {
   const isProduct = productOrUrl && typeof productOrUrl === 'object';
   const imageUrl = isProduct ? productOrUrl.imageUrl : productOrUrl;
 
   if (typeof imageUrl === 'string' && imageUrl.trim().length > 0) {
-    return { total: 10, kind: 'exact' };
+    return { total: 5, kind: 'exact' };
   }
   if (!isProduct) return { total: 0, kind: 'none' };
 
@@ -366,19 +374,18 @@ function scoreImage(productOrUrl) {
 }
 
 /**
- * Score lifecycle status (0-10).
- * Active products are more valuable for indexing — they represent current inventory.
- * Obsolete products still have value (niche demand) but less so.
+ * Score lifecycle status (0-8). Obsolete and EOL parts are core commercial demand
+ * for this sourcing platform and must not be penalized against active commodity chips.
  */
 function scoreLifecycle(status) {
   const map = {
-    active: 12,
-    lastbuy: 9,
-    nrnd: 6,
-    eol: 4,
-    obsolete: 2,
+    active: 8,
+    lastbuy: 8,
+    nrnd: 8,
+    eol: 8,
+    obsolete: 8,
   };
-  return { total: map[status] || 2 };
+  return { total: map[status] || 8 };
 }
 
 // --- Main Scoring Function ---
@@ -394,6 +401,7 @@ function computeQualityScore(product) {
   const specs = scoreSpecs(product.specs);
   const pricing = scorePricing(product.minPrice);
   const datasheet = scoreDatasheet(product.datasheet);
+  const domainFit = scoreDomainFit(product);
   // Whole product, not just imageUrl: the resolver needs package/category text.
   const image = scoreImage(product);
   const lifecycle = scoreLifecycle(product.status);
@@ -403,6 +411,7 @@ function computeQualityScore(product) {
     specs.total +
     pricing.total +
     datasheet.total +
+    domainFit.total +
     image.total +
     lifecycle.total
   );
@@ -419,6 +428,7 @@ function computeQualityScore(product) {
       specs,
       pricing,
       datasheet,
+      domainFit,
       image,
       lifecycle,
     },
@@ -449,6 +459,7 @@ export {
   scoreSpecs,
   scorePricing,
   scoreDatasheet,
+  scoreDomainFit,
   scoreImage,
   scoreLifecycle,
 };

@@ -103,7 +103,7 @@ export async function PUT(request) {
     if (data.coverImage !== undefined) updateData.coverImage = data.coverImage || null;
     if (data.status !== undefined) {
       updateData.status = data.status;
-      if (data.status === 'published' && !data.keepPublishedAt) {
+      if (data.status === 'published') {
         // Only set publishedAt if not already set
         const existing = await prisma.blogPost.findUnique({ where: { id: data.id }, select: { publishedAt: true } });
         if (!existing?.publishedAt) updateData.publishedAt = new Date();

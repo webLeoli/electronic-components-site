@@ -5,7 +5,7 @@ export const metadata = {
   title: 'Privacy Policy',
   description: 'Learn how FPGACenter collects, uses, and protects your personal information. Our commitment to data privacy and GDPR compliance.',
   alternates: { canonical: `${SITE_URL}/privacy` },
-  robots: { index: true, follow: true },
+  robots: { index: false, follow: true },
   openGraph: {
     title: `Privacy Policy | ${SITE_NAME}`,
     description: 'How FPGACenter collects, uses, and protects your personal information. GDPR & CCPA compliant.',
@@ -53,7 +53,7 @@ const SECTIONS = [
   },
   {
     title: '8. International Data Transfers',
-    content: `FPGACenter operates globally with offices in China, Hong Kong, and the United States. Your data may be transferred to and processed in countries outside of your home country. We ensure appropriate safeguards are in place for international data transfers, including Standard Contractual Clauses approved by relevant data protection authorities.`,
+    content: `FPGACenter operates globally with operations in Shenzhen (Mainland China) and Hong Kong. Your data may be transferred to and processed in countries outside of your home country. We ensure appropriate safeguards are in place for international data transfers, including Standard Contractual Clauses approved by relevant data protection authorities.`,
   },
   {
     title: "9. Children's Privacy",

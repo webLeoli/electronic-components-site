@@ -75,6 +75,7 @@ export default function ProductImage({
   const visual = getProductVisualType(product);
   const svgData = getComponentSvg(visual.svg);
   const iconSize = variant === 'thumbnail' ? size * 0.55 : size * 0.45;
+  const patternId = `pcb-${String(product?.partNumber || 'def').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
   return (
     <div
@@ -102,12 +103,12 @@ export default function ProductImage({
           style={{ position: 'absolute', top: 0, left: 0, opacity: 0.04 }}
           aria-hidden="true"
         >
-          <pattern id={`pcb-${product?.partNumber || 'def'}`} width="20" height="20" patternUnits="userSpaceOnUse">
+          <pattern id={patternId} width="20" height="20" patternUnits="userSpaceOnUse">
             <circle cx="10" cy="10" r="1.5" fill={visual.color} />
             <line x1="10" y1="0" x2="10" y2="20" stroke={visual.color} strokeWidth="0.3" />
             <line x1="0" y1="10" x2="20" y2="10" stroke={visual.color} strokeWidth="0.3" />
           </pattern>
-          <rect width="200" height="200" fill={`url(#pcb-${product?.partNumber || 'def'})`} />
+          <rect width="200" height="200" fill={`url(#${patternId})`} />
         </svg>
       )}
 

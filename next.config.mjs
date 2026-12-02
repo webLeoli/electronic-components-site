@@ -1,42 +1,3 @@
-import {
-  MANUFACTURER_ALIAS_GROUPS,
-  LEGACY_BRAND_SLUGS,
-  manufacturerSlug,
-} from './src/lib/manufacturer-canonical.js';
-
-// 301s for the brand slugs retired by scripts/merge-manufacturers.mjs, generated
-// from the alias table itself so the two can never disagree. Both URL shapes that
-// embed a brand slug are covered:
-//   /manufacturer/<old>        → /manufacturer/<new>
-//   /product/<old>/:partNumber → /product/<new>/:partNumber
-// The brand segment is a single path component, so one rule per retired brand
-// covers every product URL under it (~90K products across ~45 rules). The product
-// route also 301s stale segments on its own; these rules just answer without a
-// database round-trip, and keep working for parts that have since been removed.
-function manufacturerRedirects() {
-  // Keyed by source: several spellings can share one slug ("TI Burr-Brown™" and
-  // "TI Burr-Brown" both slugify to ti-burr-brown), and Next rejects duplicate
-  // sources.
-  const bySource = new Map();
-  const pairs = [
-    ...Object.entries(MANUFACTURER_ALIAS_GROUPS).flatMap(([canonical, aliases]) =>
-      aliases.map(alias => [canonical, manufacturerSlug(alias)])),
-    // Slugs that changed shape without a rename (accent folding).
-    ...Object.entries(LEGACY_BRAND_SLUGS).map(([oldSlug, canonical]) => [canonical, oldSlug]),
-  ];
-  for (const [canonical, from] of pairs) {
-    const to = manufacturerSlug(canonical);
-    if (!from || from === to) continue;
-    for (const rule of [
-      { source: `/manufacturer/${from}`, destination: `/manufacturer/${to}`, permanent: true },
-      { source: `/product/${from}/:partNumber`, destination: `/product/${to}/:partNumber`, permanent: true },
-    ]) {
-      if (!bySource.has(rule.source)) bySource.set(rule.source, rule);
-    }
-  }
-  return [...bySource.values()];
-}
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Explicitly normalize URLs — redirect /path/ → /path (prevents duplicate content)
@@ -66,13 +27,42 @@ const nextConfig = {
         destination: '/category/dds',
         permanent: true,
       },
-      ...manufacturerRedirects(),
     ];
   },
 
   // Security & caching response headers
+  async rewrites() {
+    // Blog media can be uploaded while this process is serving traffic.
+    return { beforeFiles: [
+      { source: '/uploads/blog/:file([\\w.-]+\\.(?:webp|png|jpe?g))', destination: '/api/blog-media/:file' },
+      { source: '/uploads/blog/:year(\\d{4})/:month(\\d{2})/:file([\\w.-]+\\.(?:webp|png|jpe?g))', destination: '/api/blog-media/:year/:month/:file' },
+      { source: '/data/datasheets/:file([\\w.-]+\\.pdf)', destination: '/api/datasheets/:file' },
+    ] };
+  },
+
   async headers() {
     return [
+      {
+        // Authentication and machine-readable endpoints must never appear in
+        // search results, even if a crawler discovers their URLs externally.
+        source: '/admin/:path*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+        ],
+      },
+      {
+        source: '/api/:path*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+        ],
+      },
+      {
+        source: '/:path*',
+        has: [{ type: 'query', key: '_rsc' }],
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
       {
         // Apply to all routes
         source: '/:path*',
@@ -93,7 +83,7 @@ const nextConfig = {
       },
       {
         // Static assets — immutable 1-year cache
-        source: '/uploads/:path*',
+        source: '/uploads/:path((?!blog/).*)',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
         ],
@@ -106,15 +96,15 @@ const nextConfig = {
         ],
       },
       {
-        // Icons & manifest — medium cache
-        source: '/(icon-:size*|manifest.webmanifest|favicon.ico)',
+        // Icons, generated social cards & manifest — medium cache
+        source: '/(icon|icon-:size*|apple-icon|opengraph-image|twitter-image|manifest.webmanifest|favicon.ico)',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=86400, s-maxage=604800' },
         ],
       },
       {
-        // Robots + sitemap — short cache (revalidate hourly)
-        source: '/(robots.txt|sitemap.xml|sitemap:path*)',
+        // Sitemap handlers set their own policy for live blog and cached catalogue XML.
+        source: '/robots.txt',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=3600' },
         ],
@@ -123,7 +113,7 @@ const nextConfig = {
         // Static marketing images in /public (hero backgrounds, og-image,
         // package photos) — without this Next serves them with max-age=0 and
         // every page view revalidates a ~150KB background image.
-        source: '/:path*.(png|webp|jpg|jpeg|svg|gif)',
+        source: '/:path((?!uploads/blog/).*)\\.:ext(png|webp|jpg|jpeg|svg|gif)',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400' },
         ],

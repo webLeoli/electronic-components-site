@@ -36,7 +36,7 @@ export async function getSeriesStats(series) {
         status: true,
         category: { select: { slug: true, name: true } },
       },
-      orderBy: [{ stock: 'desc' }, { qualityScore: 'desc' }, { partNumber: 'asc' }],
+      orderBy: [{ indexable: 'desc' }, { stock: 'desc' }, { qualityScore: 'desc' }, { partNumber: 'asc' }],
       take: 8,
     }),
   ]);

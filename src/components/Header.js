@@ -29,7 +29,10 @@ const MORE_CATEGORIES = [
 export default function Header() {
   const [query, setQuery] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const moreRef = useRef(null);
+  const headerRef = useRef(null);
+  const menuButtonRef = useRef(null);
   const router = useRouter();
   const pathname = usePathname();
 
@@ -39,9 +42,21 @@ export default function Header() {
       if (moreRef.current && !moreRef.current.contains(e.target)) {
         setMoreOpen(false);
       }
+      if (headerRef.current && !headerRef.current.contains(e.target)) setMobileOpen(false);
     };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        setMoreOpen(false);
+        setMobileOpen(false);
+        if (menuButtonRef.current?.getAttribute('aria-expanded') === 'true') menuButtonRef.current.focus();
+      }
+    };
+    document.addEventListener('pointerdown', handleClick);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('pointerdown', handleClick);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, []);
 
   // Hide header on admin routes
@@ -50,6 +65,7 @@ export default function Header() {
   const handleSearch = (e) => {
     e.preventDefault();
     if (query.trim()) {
+      setMobileOpen(false);
       router.push(`/search?q=${encodeURIComponent(query.trim())}`);
     }
   };
@@ -63,7 +79,8 @@ export default function Header() {
           <span>Inspection, traceability, and alternate sourcing</span>
         </div>
       </div>
-      <header className="header" id="site-header">
+      <header className="header" id="site-header" ref={headerRef}
+        onClick={event => { if (event.target.closest('a')) setMobileOpen(false); }}>
         <div className="header-inner">
           <Link href="/" className="logo" id="logo-link">
             <div className="logo-icon">F</div>
@@ -80,6 +97,7 @@ export default function Header() {
               className="input"
               name="q"
               placeholder="Search XC6SLX, EP4CE, LCMXO, A3P..."
+              aria-label="Search part numbers"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               id="search-input"
@@ -100,22 +118,50 @@ export default function Header() {
             <Link href="/rfq" className="btn btn-primary header-rfq-btn">
               Request Quote
             </Link>
+            <button type="button" className="mobile-menu-toggle" ref={menuButtonRef}
+              aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
+              aria-expanded={mobileOpen} aria-controls="mobile-navigation"
+              onClick={() => setMobileOpen(open => !open)}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                {mobileOpen ? <path d="m6 6 12 12M6 18 18 6" /> : <path d="M4 6h16M4 12h16M4 18h16" />}
+              </svg>
+            </button>
           </div>
         </div>
+        <nav id="mobile-navigation" className="mobile-navigation" aria-label="Mobile navigation" hidden={!mobileOpen}>
+          <div className="mobile-navigation-grid">
+            {[...MAIN_CATEGORIES, ...MORE_CATEGORIES].map(cat => (
+              <Link key={cat.href || cat.slug} href={cat.href || `/category/${cat.slug}`}
+                prefetch={false} onClick={() => setMobileOpen(false)}>{cat.name}</Link>
+            ))}
+          </div>
+          <div className="mobile-navigation-tools">
+            <Link href="/tools/fpga-part-number-decoder" onClick={() => setMobileOpen(false)}>Part Decoder</Link>
+            <Link href="/blog" onClick={() => setMobileOpen(false)}>Technical Guides</Link>
+            <Link href="/manufacturers" onClick={() => setMobileOpen(false)}>Brands</Link>
+            <Link href="/category" onClick={() => setMobileOpen(false)}>All categories</Link>
+            <Link href="/bom" onClick={() => setMobileOpen(false)}>Upload BOM</Link>
+            <Link href="/rfq" className="btn btn-primary" onClick={() => setMobileOpen(false)}>Request quote</Link>
+          </div>
+        </nav>
       </header>
 
-      <nav className="category-bar" id="category-nav">
+      <nav className="category-bar" id="category-nav" aria-label="Product categories">
         <div className="category-bar-inner">
           {MAIN_CATEGORIES.map((cat) => (
             <Link
               key={cat.href || cat.slug}
               href={cat.href || `/category/${cat.slug}`}
+              prefetch={false}
               className="cat-link"
             >
               <span style={{ display: 'flex', alignItems: 'center' }}>{cat.icon}</span>
               {cat.name}
             </Link>
           ))}
+          <Link href="/tools/fpga-part-number-decoder" className="cat-link">Decoder</Link>
+          <Link href="/manufacturers" className="cat-link">Brands</Link>
+          <Link href="/blog" className="cat-link">Guides</Link>
 
           {/* More dropdown */}
           <div className="cat-more-wrapper" ref={moreRef}>
@@ -130,27 +176,26 @@ export default function Header() {
                 <polyline points="6 9 12 15 18 9" />
               </svg>
             </button>
-            {moreOpen && (
-              <div className="cat-more-dropdown">
-                {MORE_CATEGORIES.map((cat) => (
-                  <Link
-                    key={cat.slug}
-                    href={`/category/${cat.slug}`}
-                    className="cat-more-item"
-                    onClick={() => setMoreOpen(false)}
-                  >
-                    {cat.name}
-                  </Link>
-                ))}
+            <div className="cat-more-dropdown" hidden={!moreOpen} style={!moreOpen ? { display: 'none' } : undefined}>
+              {MORE_CATEGORIES.map((cat) => (
                 <Link
-                  href="/category"
-                  className="cat-more-item cat-more-all"
+                  key={cat.slug}
+                  href={`/category/${cat.slug}`}
+                  prefetch={false}
+                  className="cat-more-item"
                   onClick={() => setMoreOpen(false)}
                 >
-                  All Categories
+                  {cat.name}
                 </Link>
-              </div>
-            )}
+              ))}
+              <Link
+                href="/category"
+                className="cat-more-item cat-more-all"
+                onClick={() => setMoreOpen(false)}
+              >
+                All Categories
+              </Link>
+            </div>
           </div>
         </div>
       </nav>

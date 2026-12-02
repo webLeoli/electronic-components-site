@@ -3,13 +3,16 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { comparisons } from '@/data/stratix-comparisons';
 import { useRfqCart } from '@/lib/rfq-cart';
 import { getTrackingData, resetBehaviorData } from '@/lib/tracker';
+import { trackAcceptedLead } from '@/lib/lead-analytics';
 
 export default function RfqForm() {
   const searchParams = useSearchParams();
   const prefilledPart = searchParams.get('part') || '';
   const prefilledManufacturer = searchParams.get('manufacturer') || '';
+  const pair = comparisons.find(p => p.original === prefilledPart && p.alternate === searchParams.get('alternate') && prefilledManufacturer === 'Altera');
   const prefilledCategory = searchParams.get('category') || '';
   // The product page sends the quantity the buyer actually typed.
   const prefilledQtyRaw = Number.parseInt(searchParams.get('qty'), 10);
@@ -18,6 +21,7 @@ export default function RfqForm() {
     : '';
   const { items: cartItems, removeItem, clearCart, addItem, updateItemByKey, count, initialized: cartReady } = useRfqCart();
   const fileInputRef = useRef(null);
+  const submitInFlight = useRef(false);
 
   // Local form lines — initialized from cart
   const [lines, setLines] = useState([]);
@@ -71,7 +75,7 @@ export default function RfqForm() {
             (line.manufacturer || '').toUpperCase() === prefilledManufacturer.toUpperCase())
       );
       if (existing) {
-        if (prefilledQty && !existing.qty) existing.qty = prefilledQty;
+        if (prefilledQty && (pair || !existing.qty)) existing.qty = prefilledQty;
         if (prefilledManufacturer && !existing.manufacturer) existing.manufacturer = prefilledManufacturer;
       } else {
         initialLines.push({
@@ -93,7 +97,14 @@ export default function RfqForm() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLines(initialLines);
     setInitialized(true);
-  }, [cartReady, cartItems, prefilledPart, prefilledManufacturer, prefilledQty, initialized, addItem]);
+  }, [cartReady, cartItems, prefilledPart, prefilledManufacturer, prefilledQty, pair, initialized, addItem]);
+
+  const pairedLine = pair && lines.find(line =>
+    line.partNumber.trim() === pair.original && line.manufacturer.trim().toLowerCase() === 'altera'
+  );
+  const comparisonNote = pairedLine
+    ? `Original: ${pair.original}. Alternative: ${pair.alternate}. Quote either against one shared requirement of ${pairedLine.qty || 1} units.`
+    : '';
 
   const addLine = () => {
     setLines([...lines, { partNumber: '', manufacturer: '', qty: '', targetPrice: '' }]);
@@ -194,6 +205,7 @@ export default function RfqForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitInFlight.current || submitted) return;
     setSubmitting(true);
     setSubmitError('');
 
@@ -206,6 +218,7 @@ export default function RfqForm() {
     }
 
     try {
+      submitInFlight.current = true;
       // Collect tracking data
       const trackingPayload = getTrackingData();
 
@@ -216,7 +229,7 @@ export default function RfqForm() {
       formData.append('company', contact.company || '');
       formData.append('phone', contact.phone || '');
       formData.append('country', contact.country || '');
-      formData.append('message', contact.message || '');
+      formData.append('message', [comparisonNote, contact.message].filter(Boolean).join('\n'));
       formData.append('parts', JSON.stringify(validLines));
       formData.append('website', honeypot); // Honeypot field
       formData.append('_loadTime', String(loadTime)); // Time check
@@ -234,7 +247,10 @@ export default function RfqForm() {
 
       const data = await res.json();
 
-      if (res.ok) {
+      if (res.ok && data.success === true) {
+        // GA4 recommended lead event. Only operational, non-PII attributes are
+        // sent; part numbers and contact fields remain in the RFQ system.
+        trackAcceptedLead(data, { lineCount: validLines.length, hasBom: Boolean(bomFile), entry: searchParams.get('from') });
         clearCart();
         resetBehaviorData(); // Clear behavior tracking after submission
         setSubmitted(true);
@@ -245,6 +261,8 @@ export default function RfqForm() {
       }
     } catch {
       setSubmitError('Connection error. Please check your network and try again.');
+    } finally {
+      submitInFlight.current = false;
     }
     setSubmitting(false);
   };
@@ -332,6 +350,7 @@ export default function RfqForm() {
             )}
           </h2>
 
+          {comparisonNote && <p role="note" className="product-section">{comparisonNote}</p>}
           <div className="rfq-parts-header">
             <span className="rfq-col-label" style={{ flex: 2 }}>Part Number *</span>
             <span className="rfq-col-label" style={{ flex: 1.5 }}>Manufacturer</span>
@@ -438,11 +457,21 @@ export default function RfqForm() {
           {!bomFile ? (
             <div
               className={`rfq-bom-dropzone ${dragActive ? 'drag-active' : ''}`}
+              role="button"
+              tabIndex={0}
+              aria-label="Upload BOM file"
+              aria-describedby="bom-file-formats"
               onDragEnter={handleDrag}
               onDragLeave={handleDrag}
               onDragOver={handleDragOver}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
               id="bom-upload-area"
             >
               <input
@@ -464,7 +493,7 @@ export default function RfqForm() {
                 <strong>Drag & drop your BOM file here</strong>
                 <span>or click to browse</span>
               </div>
-              <div className="rfq-bom-dropzone-formats">
+              <div className="rfq-bom-dropzone-formats" id="bom-file-formats">
                 Supported: Excel (.xlsx, .xls), CSV, PDF, Word, TXT — Max 10MB
               </div>
             </div>

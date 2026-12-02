@@ -40,8 +40,8 @@ async function run() {
   // the post-write state instead of the current one.
   const movedFrom = new Map();
   for (const item of REASSIGNMENTS) {
-    const product = await prisma.product.findUnique({
-      where: { partNumber: item.partNumber },
+    const product = await prisma.product.findFirst({
+      where: { partNumber: item.partNumber, manufacturer: item.from },
       select: { id: true, manufacturer: true },
     });
 

@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { rfqEntry } from '@/lib/lead-analytics';
 
 /**
  * TrackingProvider — invisible client component that initializes the
@@ -47,6 +48,16 @@ export default function TrackingProvider() {
         if (query) {
           tracker.trackSearch(query);
         }
+      }
+
+      // ProductQuantityActions links directly to /rfq?part=... rather than
+      // using AddToRfqButton, so those high-intent clicks previously had no
+      // rfq_trigger. The part number is context only; no contact data is stored.
+      if (pathname === '/rfq') {
+        const partNumber = searchParams.get('part');
+        const entry = rfqEntry(searchParams.get('from'));
+        if (entry !== 'standard') tracker.trackRfqTrigger(entry, partNumber || '');
+        else if (partNumber) tracker.trackRfqTrigger('product_page_btn', partNumber);
       }
     });
     return () => { cancelled = true; };

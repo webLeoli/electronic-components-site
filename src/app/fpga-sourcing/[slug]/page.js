@@ -1,10 +1,12 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import prisma from '@/lib/db';
 import { SITE_NAME, SITE_URL, productPath, getAvailabilityText, hasConfirmedStock } from '@/lib/seo';
 import { buildSeriesWhere, getFpgaSeriesBySlug } from '@/lib/fpga-growth';
+import { getBaseDevicesBySeries } from '@/lib/fpga-base-devices';
 import { getStatusInfo } from '@/lib/product-status';
 import { formatInt } from '@/lib/text';
+import { formatListingDescription, rfqProduct } from '@/lib/catalog-policy';
 
 // On-demand ISR: built on first hit, then revalidated hourly.
 export const revalidate = 3600;
@@ -15,8 +17,8 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
-  const series = getFpgaSeriesBySlug(slug);
-  if (!series) return { title: 'FPGA Series Not Found' };
+  const series = getFpgaSeriesBySlug(slug.toLowerCase());
+  if (!series) return { title: 'FPGA Series Not Found', robots: { index: false, follow: false } };
 
   const description = `${series.intro} RFQ support for stock, date code, package, lead time, MOQ, and alternates.`;
   const canonical = `${SITE_URL}/fpga-sourcing/${series.slug}`;
@@ -66,24 +68,37 @@ async function getSeriesPageData(series) {
         stock: true,
         minPrice: true,
         status: true,
+        lifecycle: true,
+        lifecycleConfidence: true,
+        engineeringSample: true,
         leadTime: true,
         category: { select: { slug: true, name: true } },
       },
-      orderBy: [{ stock: 'desc' }, { qualityScore: 'desc' }, { partNumber: 'asc' }],
+      orderBy: [{ indexable: 'desc' }, { stock: 'desc' }, { qualityScore: 'desc' }, { partNumber: 'asc' }],
       take: 40,
     }),
   ]);
 
-  return { total, inStock, constrained, products };
+  return {
+    total,
+    inStock,
+    constrained,
+    products: products.map(product => ({
+      ...rfqProduct(product),
+      listingDescription: formatListingDescription(product),
+    })),
+  };
 }
 
 
 export default async function FpgaSeriesPage({ params }) {
   const { slug } = await params;
-  const series = getFpgaSeriesBySlug(slug);
+  const series = getFpgaSeriesBySlug(slug.toLowerCase());
   if (!series) notFound();
+  if (slug !== series.slug) permanentRedirect(`/fpga-sourcing/${series.slug}`);
 
   const { total, inStock, constrained, products } = await getSeriesPageData(series);
+  const baseDevices = getBaseDevicesBySeries(series.slug, 24);
 
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',
@@ -135,9 +150,9 @@ export default async function FpgaSeriesPage({ params }) {
           </div>
           <aside className="series-detail-card">
             <div><strong>{formatInt(total)}</strong><span>matching part numbers</span></div>
-            <div><strong>{formatInt(inStock)}</strong><span>stock signals</span></div>
+            <div><strong>RFQ</strong><span>availability on request</span></div>
             <div><strong>{formatInt(constrained)}</strong><span>EOL/obsolete/NRND</span></div>
-            <Link href={`/rfq?category=${encodeURIComponent(series.shortTitle)}`} className="btn btn-primary">Request {series.shortTitle} Quote</Link>
+            <Link href={`/rfq?category=${encodeURIComponent(series.shortTitle)}`} rel="nofollow" className="btn btn-primary">Request {series.shortTitle} Quote</Link>
           </aside>
         </section>
 
@@ -147,7 +162,7 @@ export default async function FpgaSeriesPage({ params }) {
             <span>{SITE_NAME} confirms package, speed grade, date code, MOQ, lead time, and acceptable alternates before order commitment.</span>
           </div>
           <div className="product-procurement-actions">
-            <Link href={`/rfq?category=${encodeURIComponent(series.shortTitle)}`} className="btn btn-primary btn-sm">Send RFQ</Link>
+            <Link href={`/rfq?category=${encodeURIComponent(series.shortTitle)}`} rel="nofollow" className="btn btn-primary btn-sm">Send RFQ</Link>
             <Link href="/bom" className="btn btn-secondary btn-sm">Upload BOM</Link>
           </div>
         </section>
@@ -175,7 +190,7 @@ export default async function FpgaSeriesPage({ params }) {
                     </td>
                     <td>{product.manufacturer}</td>
                     <td style={{ maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {product.description || `${product.partNumber} programmable logic component`}
+                      {product.listingDescription || `${product.partNumber} programmable logic component`}
                     </td>
                     <td>{product.packageType || 'Confirm'}</td>
                     <td>
@@ -183,13 +198,13 @@ export default async function FpgaSeriesPage({ params }) {
                         {getAvailabilityText(product)}
                       </span>
                     </td>
-                    <td>{product.leadTime || 'RFQ'}</td>
+                    <td>{product.leadTime || 'Confirm in quote'}</td>
                     <td>
-                      <span className={`badge ${getStatusInfo(product.status).badgeClass}`}>
-                        {getStatusInfo(product.status).short}
+                      <span className={`badge ${getStatusInfo(product.status, product).badgeClass}`}>
+                        {getStatusInfo(product.status, product).short}
                       </span>
                     </td>
-                    <td><Link href={`/rfq?part=${encodeURIComponent(product.partNumber)}`} className="btn btn-outline btn-sm">Verify</Link></td>
+                    <td><Link href={`/rfq?part=${encodeURIComponent(product.partNumber)}`} rel="nofollow" className="btn btn-outline btn-sm">Verify</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -199,8 +214,29 @@ export default async function FpgaSeriesPage({ params }) {
           <div className="empty-state">
             <h2>No listed products yet</h2>
             <p>Send the exact {series.shortTitle} part number and our sourcing team will verify availability.</p>
-            <Link href={`/rfq?category=${encodeURIComponent(series.shortTitle)}`} className="btn btn-primary">Submit RFQ</Link>
+            <Link href={`/rfq?category=${encodeURIComponent(series.shortTitle)}`} rel="nofollow" className="btn btn-primary">Submit RFQ</Link>
           </div>
+        )}
+
+        {baseDevices.length > 0 && (
+          <section className="product-section" style={{ marginBottom: 'var(--space-xl)' }}>
+            <h2 className="product-section-title">Browse {series.shortTitle} by Base Device</h2>
+            <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginBottom: 'var(--space-md)' }}>
+              Open a base device matrix to compare every package, speed grade, and temperature variant in one table.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-sm)' }}>
+              {baseDevices.map(dev => (
+                <Link key={dev.slug} href={`/fpga/${dev.slug}`} className="card" style={{ padding: '12px 14px', textDecoration: 'none' }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '13px', color: 'var(--color-accent)' }}>
+                    {dev.basePart}
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '2px' }}>
+                    {dev.count} ordering codes
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
         )}
 
         <section className="series-risk-section">
@@ -219,6 +255,18 @@ export default async function FpgaSeriesPage({ params }) {
               <p>When the exact part is constrained, pre-approved alternates or same-family package equivalents can protect repair and production timelines.</p>
             </div>
           </div>
+          <p style={{ marginTop: 'var(--space-lg)', fontSize: '14px', color: 'var(--color-text-secondary)' }}>
+            Engineering resources:{' '}
+            {series.guideSlug && (
+              <>
+                <Link href={`/blog/${series.guideSlug}`}>{series.guideTitle || `${series.shortTitle} Sourcing Guide`}</Link>
+                {' · '}
+              </>
+            )}
+            <Link href="/tools/fpga-part-number-decoder">FPGA Part Number Decoder</Link>
+            {' · '}
+            <Link href="/blog/idea-std-1010-counterfeit-detection-guide">IDEA-STD-1010 Counterfeit Inspection Standard</Link>
+          </p>
         </section>
       </div>
     </>

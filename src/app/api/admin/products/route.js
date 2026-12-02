@@ -98,7 +98,7 @@ export async function POST(request) {
 
     // Auto-compute quality score for new product
     const qResult = computeQualityScore(product);
-    const indexable = await shouldProductBeIndexable(qResult.score);
+    const indexable = await shouldProductBeIndexable({ ...product, qualityScore: qResult.score });
     const scored = await prisma.product.update({
       where: { id: product.id },
       data: { qualityScore: qResult.score, indexable },
@@ -187,7 +187,7 @@ export async function PUT(request) {
     const qResult = computeQualityScore(product);
     const indexable = product.duplicateOfId != null
       ? false
-      : await shouldProductBeIndexable(qResult.score);
+      : await shouldProductBeIndexable({ ...product, qualityScore: qResult.score });
     const scored = await prisma.product.update({
       where: { id: product.id },
       data: { qualityScore: qResult.score, indexable },

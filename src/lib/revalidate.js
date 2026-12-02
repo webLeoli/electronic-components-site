@@ -87,6 +87,9 @@ export function revalidateBlog(slug) {
   if (slug) safe(`/blog/${slug}`);
   safe('/blog');
   safe('/');
+  safe('/sitemap.xml');
+  safe('/sitemap/blog.xml');
+  safe('/sitemaps/blog.xml');
 }
 
 // A bulk operation touched many products (e.g. quality/indexable recompute).

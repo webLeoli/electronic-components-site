@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 export const metadata = {
-  title: 'Page Not Found',
+  title: '404 — Page Not Found',
   robots: { index: false, follow: true },
 };
 
@@ -83,15 +83,22 @@ export default function NotFound() {
           </Link>
         </div>
 
-        {/* Popular Searches */}
+        {/* Popular Sourcing Hubs */}
         <div style={{ marginTop: 'var(--space-2xl)', paddingTop: 'var(--space-xl)', borderTop: '1px solid var(--color-border)' }}>
           <p style={{ fontSize: '13px', color: 'var(--color-text-muted)', marginBottom: 'var(--space-md)' }}>
-            Popular searches:
+            Popular sourcing hubs:
           </p>
           <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap', justifyContent: 'center' }}>
-            {['STM32F103C8T6', 'ATMEGA328P', 'LM7805', 'NE555P', 'XC6SLX9', 'IRF540N'].map(term => (
-              <Link key={term} href={`/search?q=${term}`} className="btn btn-secondary btn-sm" style={{ fontFamily: 'var(--font-mono)' }}>
-                {term}
+            {[
+              { href: '/fpga-sourcing', label: 'FPGA & CPLD Sourcing' },
+              { href: '/fpga/xc6slx9', label: 'XC6SLX9 Matrix' },
+              { href: '/fpga/xc7a35t', label: 'XC7A35T Matrix' },
+              { href: '/fpga/ep4ce22', label: 'EP4CE22 Matrix' },
+              { href: '/tools/fpga-part-number-decoder', label: 'Part Number Decoder' },
+              { href: '/category', label: 'All Categories' },
+            ].map(item => (
+              <Link key={item.href} href={item.href} className="btn btn-secondary btn-sm">
+                {item.label}
               </Link>
             ))}
           </div>

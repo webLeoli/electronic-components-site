@@ -1,16 +1,34 @@
 import { cache } from 'react';
+import { linkNewerArticles, linkContextualResources } from '@/lib/blog-discovery';
 import { escapeHtml } from '@/lib/text';
 import prisma from '@/lib/db';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { headers } from 'next/headers';
 import sanitizeHtml from 'sanitize-html';
+import BlogViewPing from '@/components/BlogViewPing';
 import { productPath, SITE_NAME, SITE_URL, hasConfirmedStock, getAvailabilityText } from '@/lib/seo';
+import { formatListingDescription } from '@/lib/catalog-policy';
+import { isDistributorBrand } from '@/lib/manufacturer-canonical';
 import { getBlogCoverAlt, getBlogCoverImage, getBlogCoverMobileImage, getBlogCoverTheme } from '@/lib/blog-cover';
 import { extractFaqEntries } from '@/lib/blog-content';
 import '../blog.css';
 
-export const revalidate = 3600;
+export const revalidate = 300;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  try {
+    const posts = await prisma.blogPost.findMany({
+      where: { status: 'published' },
+      select: { slug: true },
+      orderBy: [{ publishedAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+      take: 50,
+    });
+    return posts.map(p => ({ slug: p.slug }));
+  } catch {
+    return [];
+  }
+}
 
 // Deduplicate post lookup across generateMetadata and page component
 const getPost = cache(async (slug) => {
@@ -57,7 +75,12 @@ const BLOG_HTML_SANITIZE_OPTIONS = {
     code: [/^lang-/],
   },
   transformTags: {
-    a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer' }, true),
+    a: (tagName, attribs) => {
+      const href = attribs?.href || '';
+      const isExternal = /^https?:\/\//i.test(href) && !/^https?:\/\/(?:www\.)?fpgacenter\.com(?:[/?#]|$)/i.test(href);
+      if (!isExternal) return { tagName, attribs };
+      return sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer' }, true)(tagName, attribs);
+    },
   },
 };
 
@@ -200,14 +223,14 @@ export async function generateMetadata({ params }) {
   if (!post || post.status !== 'published') {
     return { title: 'Article Not Found', robots: { index: false, follow: false } };
   }
-  const title = (post.seoTitle || post.title);
+  const rawTitle = (post.seoTitle || post.title).trim();
+  const title = rawTitle.length <= 49 ? rawTitle : { absolute: rawTitle };
   const description = post.seoDesc || post.excerpt || `Read ${post.title} on ${SITE_NAME}`;
   const coverImage = toAbsoluteUrl(getBlogCoverImage(post)) || `${SITE_URL}/og-image.png`;
   const coverAlt = getBlogCoverAlt(post);
   return {
     title,
     description,
-    keywords: post.seoKeywords || undefined,
     openGraph: { title, description, url: `${SITE_URL}/blog/${post.slug}`, siteName: SITE_NAME, type: 'article', images: [{ url: coverImage, width: 1200, height: 630, alt: coverAlt }] },
     twitter: { card: 'summary_large_image', title, description, images: [coverImage] },
     alternates: { canonical: `${SITE_URL}/blog/${post.slug}` },
@@ -223,14 +246,6 @@ export default async function BlogPostPage({ params }) {
   const mobileCoverImage = getBlogCoverMobileImage(post);
   const coverAlt = getBlogCoverAlt(post);
   const coverTheme = getBlogCoverTheme(post);
-
-  // Increment view count (fire-and-forget) - skip bots to avoid inflated counts
-  const headersList = await headers();
-  const ua = (headersList.get('user-agent') || '').toLowerCase();
-  const isBot = /googlebot|bingbot|slurp|duckduckbot|baiduspider|yandex|sogou|facebookexternalhit|twitterbot|linkedinbot|semrushbot|ahrefsbot|dotbot|mj12bot|bytespider/i.test(ua);
-  if (!isBot) {
-    prisma.blogPost.update({ where: { id: post.id }, data: { viewCount: { increment: 1 } } }).catch(() => {});
-  }
 
   // Smart content detection and conversion
   // Content may be pure HTML (from WYSIWYG), pure markdown (from seeds), or MIXED (edited seeddata)
@@ -321,14 +336,42 @@ export default async function BlogPostPage({ params }) {
   // FAQ structured data, lifted from the article's own FAQ section.
   const faqEntries = extractFaqEntries(contentHtml, stripHtml);
 
-  // Related products
+  const publicationDate = post.publishedAt || post.createdAt;
+  const newerPosts = await prisma.blogPost.findMany({
+    where: {
+      status: 'published', id: { not: post.id },
+      OR: [{ publishedAt: { gte: publicationDate } }, { publishedAt: null, createdAt: { gte: publicationDate } }],
+    },
+    select: { id: true, slug: true, title: true, tags: true, relatedProducts: true, publishedAt: true, createdAt: true },
+  });
+  if (newerPosts.length) contentHtml = linkNewerArticles(contentHtml, post, newerPosts, SITE_URL);
+  contentHtml = linkContextualResources(contentHtml, post, SITE_URL);
+
+  // Related products — prefer indexable OEM records and deduplicate by partNumber
   const relatedPartNumbers = (post.relatedProducts || '').split(',').map(s => s.trim()).filter(Boolean);
   let relatedProducts = [];
   if (relatedPartNumbers.length > 0) {
-    relatedProducts = await prisma.product.findMany({
-      where: { partNumber: { in: relatedPartNumbers }, duplicateOfId: null },
-      select: { partNumber: true, manufacturer: true, description: true, minPrice: true, stock: true, status: true },
+    const candidates = await prisma.product.findMany({
+      where: { partNumber: { in: relatedPartNumbers }, duplicateOfId: null, catalogState: 'active', indexable: true },
+      select: {
+        partNumber: true,
+        manufacturer: true,
+        description: true,
+        packageType: true,
+        minPrice: true,
+        stock: true,
+        status: true,
+        category: { select: { name: true } },
+      },
     });
+    const bestByPn = new Map();
+    for (const candidate of candidates) {
+      const prev = bestByPn.get(candidate.partNumber);
+      if (!prev || (isDistributorBrand(prev.manufacturer) && !isDistributorBrand(candidate.manufacturer))) {
+        bestByPn.set(candidate.partNumber, candidate);
+      }
+    }
+    relatedProducts = relatedPartNumbers.map(pn => bestByPn.get(pn)).filter(Boolean);
   }
 
   // Related posts (same category)
@@ -344,6 +387,9 @@ export default async function BlogPostPage({ params }) {
 
   // Schema.org TechArticle - more precise than generic Article for electronics content.
   // Enables rich results for technical how-to/guide queries.
+  const authorName = (post.author || SITE_NAME).trim();
+  const isOrgAuthor = !post.author || /\b(team|fpgacenter|staff|editorial)\b/i.test(authorName);
+  const plainWordCount = stripHtml(contentHtml).split(/\s+/).filter(Boolean).length;
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'TechArticle',
@@ -352,11 +398,13 @@ export default async function BlogPostPage({ params }) {
     url: `${SITE_URL}/blog/${post.slug}`,
     datePublished: post.publishedAt?.toISOString(),
     dateModified: post.updatedAt?.toISOString(),
-    author: { '@type': 'Person', name: post.author || SITE_NAME },
+    author: isOrgAuthor
+      ? { '@type': 'Organization', name: authorName, url: SITE_URL }
+      : { '@type': 'Person', name: authorName },
     publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL, logo: { '@type': 'ImageObject', url: `${SITE_URL}/icon-512.png` } },
     mainEntityOfPage: { '@type': 'WebPage', '@id': `${SITE_URL}/blog/${post.slug}` },
     image: toAbsoluteUrl(getBlogCoverImage(post)) || `${SITE_URL}/og-image.png`,
-    wordCount: (post.content || '').split(/\s+/).length,
+    wordCount: plainWordCount,
     inLanguage: 'en',
     ...(post.category ? { articleSection: post.category.name } : {}),
     ...(post.seoKeywords ? { keywords: post.seoKeywords } : {}),
@@ -373,8 +421,7 @@ export default async function BlogPostPage({ params }) {
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL },
       { '@type': 'ListItem', position: 2, name: 'Blog', item: `${SITE_URL}/blog` },
-      ...(post.category ? [{ '@type': 'ListItem', position: 3, name: post.category.name, item: `${SITE_URL}/blog?category=${post.category.slug}` }] : []),
-      { '@type': 'ListItem', position: post.category ? 4 : 3, name: post.title },
+      { '@type': 'ListItem', position: 3, name: post.title },
     ],
   };
 
@@ -397,6 +444,7 @@ export default async function BlogPostPage({ params }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
       {faqLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />}
+      <BlogViewPing slug={post.slug} />
       <article className="blog-article-page">
         <div className="container">
           {/* Breadcrumbs */}
@@ -489,19 +537,22 @@ export default async function BlogPostPage({ params }) {
                 <section className="blog-related-products">
                   <h2>Related Products</h2>
                   <div className="blog-products-grid">
-                    {relatedProducts.map(p => (
+                    {relatedProducts.map(p => {
+                      const safeDesc = formatListingDescription(p);
+                      return (
                       <Link href={productPath(p.partNumber, p.manufacturer)} key={p.partNumber} className="blog-product-card">
                         <div className="blog-product-pn">{p.partNumber}</div>
                         <div className="blog-product-mfr">{p.manufacturer}</div>
-                        {p.description && <div className="blog-product-desc">{p.description.substring(0, 80)}</div>}
+                        {safeDesc && <div className="blog-product-desc">{safeDesc.substring(0, 80)}</div>}
                         <div className="blog-product-bottom">
-                          <span className="blog-product-price">{p.minPrice ? `$${p.minPrice.toFixed(2)}` : 'Request Quote'}</span>
+                          <span className="blog-product-price">{'Request Quote'}</span>
                           <span className={`blog-product-stock ${hasConfirmedStock(p) ? 'instock' : 'oos'}`}>
                             {getAvailabilityText(p)}
                           </span>
                         </div>
                       </Link>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}

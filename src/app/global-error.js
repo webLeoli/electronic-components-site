@@ -106,8 +106,8 @@ export default function GlobalError({ error, reset }) {
             color: '#64748B',
           }}>
             Need help? Contact us at{' '}
-            <a href="mailto:support@fpgacenter.com" style={{ color: '#FF6B00' }}>
-              support@fpgacenter.com
+            <a href="mailto:sales@fpgacenter.com" style={{ color: '#FF6B00' }}>
+              sales@fpgacenter.com
             </a>
           </p>
         </div>

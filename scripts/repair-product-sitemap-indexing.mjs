@@ -63,6 +63,12 @@ async function setPolicy(threshold) {
 
 async function main() {
   const opts = parseArgs();
+  const cohortActive = await prisma.adminSetting.findUnique({
+    where: { key: 'seo_cohort_policy_active' }, select: { value: true },
+  }).catch(() => null);
+  if (cohortActive?.value === 'true' && !opts.dryRun) {
+    throw new Error('Search-driven SEO cohorts are active. Use scripts/apply-seo-index-cohorts.mjs; the global-threshold repair is disabled.');
+  }
   const before = await countStats(opts.threshold);
 
   console.log('Product sitemap indexing repair');

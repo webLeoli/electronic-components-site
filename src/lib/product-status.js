@@ -11,7 +11,12 @@
  * same parts as "LASTBUY". Same part, two different lifecycle claims.
  */
 
+import { lifecyclePresentation } from './catalog-policy.js';
+
 const STATUSES = {
+  es: { label: 'Engineering Sample', short: 'ES', badgeClass: 'badge-warning', schemaLabel: 'Engineering Sample – not production qualified' },
+  mature: { label: 'Mature', short: 'MATURE', badgeClass: 'badge-info', schemaLabel: 'Mature (family-level status)' },
+  unknown: { label: 'Please verify with RFQ', short: 'VERIFY', badgeClass: 'badge-info', schemaLabel: 'Please verify with RFQ' },
   active: {
     label: 'Active',
     short: 'ACTIVE',
@@ -52,7 +57,9 @@ const STATUS_KEYS = ['active', 'lastbuy', 'nrnd', 'eol', 'obsolete'];
  * verbatim rather than being silently relabelled as something friendlier —
  * mislabelling a lifecycle state is worse than showing a raw one.
  */
-function getStatusInfo(status) {
+function getStatusInfo(status, product) {
+  if (product) status = lifecyclePresentation(product).status;
+  if (status === null) return { label: '', short: '', badgeClass: '', schemaLabel: undefined };
   if (STATUSES[status]) return STATUSES[status];
   const raw = String(status || 'unknown');
   return {

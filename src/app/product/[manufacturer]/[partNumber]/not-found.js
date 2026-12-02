@@ -2,24 +2,36 @@ import Link from 'next/link';
 import { unstable_cache } from 'next/cache';
 import prisma from '@/lib/db';
 import { productPath } from '@/lib/seo';
-import { formatInt } from '@/lib/text';
 
 export const metadata = {
   title: 'Product Not Found',
-  robots: { index: false, follow: true },
+  robots: { index: false, follow: false },
 };
 
 // 404s are exactly what crawlers/scanners generate in volume, and this list is
 // identical for every 404 - cache it instead of sorting the table per request.
 const getHotProducts = unstable_cache(
-  async () =>
-    prisma.product.findMany({
-      where: { status: 'active', stock: { gt: 0 } },
-      select: { partNumber: true, manufacturer: true, minPrice: true, stock: true },
-      orderBy: { stock: 'desc' },
+  async () => {
+    const logicRows = await prisma.product.findMany({
+      where: {
+        catalogState: 'active',
+        duplicateOfId: null,
+        indexable: true,
+        isProgrammableLogic: true,
+      },
+      select: { partNumber: true, manufacturer: true },
+      orderBy: [{ qualityScore: 'desc' }, { partNumber: 'asc' }],
       take: 6,
-    }),
-  ['product-404-hot-products'],
+    });
+    if (logicRows.length > 0) return logicRows;
+    return prisma.product.findMany({
+      where: { catalogState: 'active', duplicateOfId: null, indexable: true },
+      select: { partNumber: true, manufacturer: true },
+      orderBy: [{ qualityScore: 'desc' }, { partNumber: 'asc' }],
+      take: 6,
+    });
+  },
+  ['product-404-featured-v2'],
   { revalidate: 3600 }
 );
 
@@ -76,11 +88,11 @@ export default async function ProductNotFound() {
         </div>
       </div>
 
-      {/* Popular products to reduce bounce */}
+      {/* Featured programmable logic & IC parts to reduce bounce */}
       {hotProducts.length > 0 && (
         <div style={{ marginTop: 'var(--space-2xl)' }}>
           <h2 style={{ fontSize: '20px', fontWeight: 700, marginBottom: 'var(--space-lg)', textAlign: 'center' }}>
-            Popular Products In Stock
+            Featured Programmable Logic &amp; IC Parts
           </h2>
           <div style={{
             display: 'grid',
@@ -101,8 +113,8 @@ export default async function ProductNotFound() {
                   {p.manufacturer || 'Various'}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-sm)', fontSize: '13px' }}>
-                  <span className="text-success">{formatInt(p.stock)} in stock</span>
-                  <span style={{ fontWeight: 600 }}>{p.minPrice ? `$${p.minPrice.toFixed(2)}` : 'RFQ'}</span>
+                  <span className="text-success">Request a quote</span>
+                  <span style={{ fontWeight: 600 }}>{'RFQ'}</span>
                 </div>
               </Link>
             ))}

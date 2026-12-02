@@ -13,6 +13,8 @@ const SERIES = [
     searchIntent: 'XC6SLX, XC6S, Spartan-6 replacement stock',
     prefixes: ['XC6S', 'XC6SLX'],
     manufacturers: ['Xilinx', 'AMD'],
+    guideSlug: 'sourcing-xilinx-spartan-6-guide',
+    guideTitle: 'Xilinx Spartan-6 Sourcing & Migration Guide',
   },
   {
     slug: 'xilinx-spartan-3',
@@ -24,6 +26,8 @@ const SERIES = [
     searchIntent: 'XC3S, Spartan-3E, Spartan-3A sourcing',
     prefixes: ['XC3S', 'XC3SE', 'XC3SD', 'XC3SA'],
     manufacturers: ['Xilinx', 'AMD'],
+    guideSlug: 'fpga-obsolescence-spartan-cyclone-end-of-life',
+    guideTitle: 'FPGA Obsolescence: Planning for Classic Families',
   },
   {
     slug: 'xilinx-virtex-legacy',
@@ -35,6 +39,8 @@ const SERIES = [
     searchIntent: 'XC2V, XC4V, XC5V Virtex sourcing',
     prefixes: ['XC2V', 'XC4V', 'XC5V'],
     manufacturers: ['Xilinx', 'AMD'],
+    guideSlug: 'fpga-obsolescence-spartan-cyclone-end-of-life',
+    guideTitle: 'Legacy FPGA Obsolescence & EOL Sourcing Guide',
   },
   {
     slug: 'xilinx-7-series',
@@ -46,6 +52,8 @@ const SERIES = [
     searchIntent: 'XC7A, XC7K, XC7V, XC7Z sourcing',
     prefixes: ['XC7A', 'XC7K', 'XC7V', 'XC7Z'],
     manufacturers: ['Xilinx', 'AMD'],
+    guideSlug: 'how-to-choose-right-fpga',
+    guideTitle: 'FPGA Selection & Production Sourcing Guide',
   },
   {
     slug: 'altera-cyclone',
@@ -57,6 +65,8 @@ const SERIES = [
     searchIntent: 'EP1C, EP2C, EP3C, EP4C, Cyclone IV sourcing',
     prefixes: ['EP1C', 'EP2C', 'EP3C', 'EP4C', 'EP4CE'],
     manufacturers: ['Altera', 'Intel'],
+    guideSlug: 'sourcing-altera-cyclone-legacy',
+    guideTitle: 'Altera Cyclone I–IV Legacy Continuity Guide',
   },
   {
     slug: 'altera-max-cpld',
@@ -68,6 +78,8 @@ const SERIES = [
     searchIntent: 'EPM, MAX II, MAX 7000 CPLD sourcing',
     prefixes: ['EPM', 'epm'],
     manufacturers: ['Altera', 'Intel'],
+    guideSlug: 'altera-max-cpld-replacement-paths',
+    guideTitle: 'Altera MAX 3000, MAX 7000 & MAX II Replacement Paths',
   },
   {
     slug: 'lattice-machxo-ecp',
@@ -79,6 +91,8 @@ const SERIES = [
     searchIntent: 'LCMXO, LFE, ispMACH sourcing',
     prefixes: ['LCMXO', 'LCMXO2', 'LCMXO3', 'LFE', 'M4A'],
     manufacturers: ['Lattice'],
+    guideSlug: 'lattice-machxo-ecp-sourcing',
+    guideTitle: 'Lattice MachXO & ECP Bridging Logic Sourcing Guide',
   },
   {
     slug: 'microchip-actel-proasic',
@@ -93,6 +107,8 @@ const SERIES = [
     // controllers and expansion backplanes.
     prefixes: ['A3P', 'A3PE', 'AGL', 'APA0', 'APA1', 'APA3', 'APA4', 'APA6', 'APA7', 'RTAX'],
     manufacturers: ['Actel', 'Microchip'],
+    guideSlug: 'actel-proasic-sourcing-guide',
+    guideTitle: 'Actel ProASIC3 & IGLOO Flash FPGA Sourcing Guide',
   },
 ];
 
@@ -121,7 +137,8 @@ export function buildSeriesWhere(series, { stockedOnly = false, indexableOnly = 
     },
   ];
 
-  and.push({ duplicateOfId: null });
+  and.push({ duplicateOfId: null, catalogState: 'active' });
+  and.push({ OR: [{ productType: null }, { productType: { not: { startsWith: 'Non-chip:' } } }] });
   if (stockedOnly) and.push({ stock: { gt: 0 } });
   if (indexableOnly) and.push({ indexable: true });
 
@@ -142,12 +159,14 @@ export function buildProgrammableLogicWhere({ stockedOnly = false, indexableOnly
           'CPLDs',
           'PLDs - Programmable Logic Devices',
           'FPGAs with Microcontrollers',
+          'Configuration PROMs for FPGAs',
         ]),
       ],
     },
   ];
 
-  and.push({ duplicateOfId: null });
+  and.push({ duplicateOfId: null, catalogState: 'active' });
+  and.push({ OR: [{ productType: null }, { productType: { not: { startsWith: 'Non-chip:' } } }] });
   if (stockedOnly) and.push({ stock: { gt: 0 } });
   if (indexableOnly) and.push({ indexable: true });
 

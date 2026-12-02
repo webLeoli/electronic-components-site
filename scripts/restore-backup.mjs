@@ -106,7 +106,7 @@ if (data.products?.length) {
     };
     if (!dryRun) {
       await prisma.product.upsert({
-        where: { partNumber: product.partNumber },
+        where: { manufacturer_partNumber: { manufacturer: product.manufacturer, partNumber: product.partNumber } },
         update: payload,
         create: payload,
       });

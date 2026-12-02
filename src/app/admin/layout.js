@@ -33,6 +33,7 @@ const NAV_ITEMS = [
   { name: 'Analytics', path: '/admin/analytics', iconKey: 'analytics', roles: ['admin', 'editor'] },
   { name: 'SEO Tools', path: '/admin/seo', iconKey: 'seo', roles: ['admin'] },
   { name: 'Quality', path: '/admin/quality', iconKey: 'quality', roles: ['admin'] },
+  { name: 'Catalogue Review', path: '/admin/catalog-review', iconKey: 'quality', roles: ['admin', 'editor', 'viewer'] },
   { name: 'Users', path: '/admin/users', iconKey: 'users', roles: ['admin'] },
   { name: 'Backup', path: '/admin/backup', iconKey: 'backup', roles: ['admin'] },
   { name: 'Settings', path: '/admin/settings', iconKey: 'settings', roles: ['admin'] },

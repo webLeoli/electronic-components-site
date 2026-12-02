@@ -90,3 +90,7 @@ next-env.d.ts
 
 # misc local output
 /output/
+/scripts/__pycache__/
+/scripts/catalog-content/__pycache__/
+/ops/backlink-automation/runtime/
+/ops/backlink-automation/**/__pycache__/

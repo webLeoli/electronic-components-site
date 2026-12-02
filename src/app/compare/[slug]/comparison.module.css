@@ -1,0 +1,12 @@
+.page {max-width:1000px;padding-block:32px 64px;overflow-wrap:anywhere}
+.page nav,.page small {color:var(--color-text-secondary)}
+.page header {padding:32px 0 20px}
+.page h1 {font-size:clamp(24px,3vw,40px);line-height:1.2;margin:8px 0 16px}
+.page h2 {font-size:22px;margin-bottom:10px}
+.page section {padding:24px 0;border-top:1px solid var(--color-border)}
+.page p {margin:8px 0 14px;max-width:78ch}
+.page table {width:100%;table-layout:fixed;border-collapse:collapse}
+.page td,.page th {padding:12px 8px;text-align:left;border-bottom:1px solid var(--color-border)}
+.page thead {background:var(--color-bg-secondary,#f1f5f4)}
+.page form,.page label {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.page input[type=number] {width:100px}

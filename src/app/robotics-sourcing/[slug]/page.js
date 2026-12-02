@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import {
   SITE_NAME,
   SITE_URL,
@@ -13,6 +13,8 @@ import {
   MIN_COUNT_FOR_DISPLAY,
 } from "@/lib/robotics-growth";
 import { formatInt } from "@/lib/text";
+import { formatListingDescription } from "@/lib/catalog-policy";
+import { getStatusInfo } from "@/lib/product-status";
 
 // On-demand ISR: built on first hit, then revalidated hourly.
 export const revalidate = 3600;
@@ -26,21 +28,24 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
-  const subsystem = getSubsystemBySlug(slug);
+  const subsystem = getSubsystemBySlug(slug.toLowerCase());
   if (!subsystem || !subsystem.live)
-    return { title: "Robotics Subsystem Not Found" };
+    return { title: "Robotics Subsystem Not Found", robots: { index: false, follow: false } };
 
   const description =
     subsystem.metaDescription ||
     `Cross-reference Western parts to ${subsystem.chineseBrands.join(" and ")} alternatives with RFQ support for stock, package, lead time, and MOQ.`;
   const canonical = `${SITE_URL}/robotics-sourcing/${subsystem.slug}`;
 
+  const rawTitle = subsystem.seoTitle || subsystem.title;
+  const pageTitle = rawTitle.length <= 51 ? rawTitle : { absolute: rawTitle };
+
   return {
-    title: subsystem.title,
+    title: pageTitle,
     description,
     alternates: { canonical },
     openGraph: {
-      title: `${subsystem.title} | ${SITE_NAME}`,
+      title: `${rawTitle} | ${SITE_NAME}`,
       description,
       url: canonical,
       siteName: SITE_NAME,
@@ -56,23 +61,18 @@ export async function generateMetadata({ params }) {
     },
     twitter: {
       card: "summary_large_image",
-      title: `${subsystem.title} | ${SITE_NAME}`,
+      title: `${rawTitle} | ${SITE_NAME}`,
       description,
       images: [`${SITE_URL}/og-image.png`],
     },
   };
 }
 
-function statusLabel(status) {
-  if (status === "eol") return "EOL";
-  if (status === "nrnd") return "NRND";
-  return (status || "active").toUpperCase();
-}
-
 export default async function RoboticsSubsystemPage({ params }) {
   const { slug } = await params;
-  const base = getSubsystemBySlug(slug);
+  const base = getSubsystemBySlug(slug.toLowerCase());
   if (!base || !base.live) notFound();
+  if (slug !== base.slug) permanentRedirect(`/robotics-sourcing/${base.slug}`);
 
   const subsystem = await getCachedSubsystemStats(slug);
   if (!subsystem) notFound();
@@ -169,6 +169,7 @@ export default async function RoboticsSubsystemPage({ params }) {
             </div>
             <Link
               href={`/rfq?category=${encodeURIComponent(subsystem.shortTitle + " Alternatives")}`}
+              rel="nofollow"
               className="btn btn-primary"
             >
               Request a Cross-Reference
@@ -188,6 +189,7 @@ export default async function RoboticsSubsystemPage({ params }) {
           <div className="product-procurement-actions">
             <Link
               href={`/rfq?category=${encodeURIComponent(subsystem.shortTitle + " Alternatives")}`}
+              rel="nofollow"
               className="btn btn-primary btn-sm"
             >
               Send RFQ
@@ -284,7 +286,7 @@ export default async function RoboticsSubsystemPage({ params }) {
                           whiteSpace: "nowrap",
                         }}
                       >
-                        {product.description ||
+                        {formatListingDescription(product) ||
                           `${product.partNumber} programmable logic device`}
                       </td>
                       <td>{product.packageType || "Confirm"}</td>
@@ -300,23 +302,14 @@ export default async function RoboticsSubsystemPage({ params }) {
                         </span>
                       </td>
                       <td>
-                        <span
-                          className={`badge ${
-                            product.status === "active"
-                              ? "badge-success"
-                              : product.status === "obsolete"
-                                ? "badge-danger"
-                                : product.status === "eol"
-                                  ? "badge-warning"
-                                  : "badge-info"
-                          }`}
-                        >
-                          {statusLabel(product.status)}
+                        <span className={`badge ${getStatusInfo(product.status, product).badgeClass}`}>
+                          {getStatusInfo(product.status, product).short}
                         </span>
                       </td>
                       <td>
                         <Link
                           href={`/rfq?part=${encodeURIComponent(product.partNumber)}`}
+                          rel="nofollow"
                           className="btn btn-outline btn-sm"
                         >
                           Verify

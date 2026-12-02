@@ -11,7 +11,7 @@ datasource db {
 
 model Product {
   id           Int       @id @default(autoincrement())
-  partNumber   String    @unique
+  partNumber   String
   manufacturer String
   description  String?
   categoryId   Int?
@@ -27,6 +27,20 @@ model Product {
   imageUrl      String?
   qualityScore  Int       @default(0)
   indexable     Boolean   @default(false)
+  // Discovery is staged separately from meta robots. This lets us shrink the
+  // sitemap first, measure crawl reallocation, and only then noindex weak rows.
+  // NULL preserves the legacy behaviour (follow `indexable`). Experiments set
+  // an explicit true/false, so adding this column never rewrites 719K rows.
+  sitemapEligible Boolean?
+  seoExperimentGroup String?
+  // Search-performance evidence imported from the read-only Search Console
+  // API. These fields do not affect rendered content or sitemap lastmod.
+  seoClicks      Int       @default(0)
+  seoImpressions Int      @default(0)
+  seoLastSeenAt  DateTime?
+  // Nullable manual override: true always preserves the canonical product,
+  // false always noindexes it, null lets the cohort policy decide.
+  indexOverride  Boolean?
   // Precomputed "is this an FPGA/CPLD-adjacent part" flag. Derived offline by
   // scripts/flag-programmable-logic.mjs (run after bulk product imports) from
   // the predicate in src/lib/fpga-series-data.js. Lets the homepage rotation
@@ -42,17 +56,30 @@ model Product {
   contentUpdatedAt DateTime?
   // Duplicate consolidation. Supplier feeds ship the same orderable part under
   // punctuation variants ("74AHC132D,112" from NXP vs "74AHC132D112" resold by
-  // Rochester); partNumber's @unique cannot see them as equal, so the catalogue
+  // Rochester); literal manufacturer/PN identity cannot see them as equal, so the catalogue
   // held 12,315 such groups / 24,760 rows, 18,063 of them indexable. The thinner
   // row points here at the row that owns the canonical page and the product
   // route 301s to it. Set by scripts/dedupe-part-numbers.mjs — never by hand,
   // and never on a row that is itself a duplicate target.
   duplicateOfId Int?
+  // Catalogue record state is separate from semiconductor lifecycle status.
+  catalogState String @default("active")
+  productType String?
+  catalogFamily String?
+  lifecycle String?
+  lifecycleConfidence String?
+  lifecycleBasis String?
+  pdnReplacement String?
+  engineeringSample Boolean @default(false)
+  pnSyntax String?
+  catalogContent Json?
   duplicateOf   Product?  @relation("ProductDuplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
   duplicates    Product[] @relation("ProductDuplicates")
   category     Category? @relation(fields: [categoryId], references: [id])
 
   @@index([manufacturer])
+  @@unique([manufacturer, partNumber])
+  @@index([partNumber])
   @@index([categoryId])
   @@index([status])
   @@index([qualityScore])
@@ -60,6 +87,11 @@ model Product {
   // Product sitemap shards filter by indexable and order by id. Without this
   // composite index every deep shard sorts the full 700K-row catalogue.
   @@index([indexable, id])
+  @@index([sitemapEligible, id])
+  @@index([seoExperimentGroup])
+  @@index([seoClicks])
+  @@index([seoImpressions])
+  @@index([indexOverride])
   // Composite indexes for the hot read paths at 700K+ rows:
   // - related-products / same-manufacturer widgets sort by stock
   // - category and manufacturer listings sort by partNumber
@@ -77,6 +109,10 @@ model Product {
   // Duplicate lookups go both ways: the product route reads duplicateOfId on the
   // row it just loaded, and the dedupe script re-checks a winner's dependents.
   @@index([duplicateOfId])
+  @@index([catalogState, manufacturer, partNumber])
+  @@index([categoryId, indexable(sort: Desc), partNumber])
+  @@index([catalogState, manufacturer, indexable(sort: Desc), partNumber])
+  @@index([indexable(sort: Desc), partNumber])
   // Trigram GIN indexes power ILIKE '%q%' search. They MUST be declared here:
   // `prisma db push` drops any index it doesn't know about, which is exactly
   // how these got silently dropped once. scripts/add-search-indexes.mjs
@@ -85,6 +121,62 @@ model Product {
   @@index([partNumber(ops: raw("gin_trgm_ops"))], type: Gin, map: "Product_partNumber_trgm_idx")
   @@index([manufacturer(ops: raw("gin_trgm_ops"))], type: Gin, map: "Product_manufacturer_trgm_idx")
   @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "Product_description_trgm_idx")
+}
+
+model CatalogBatch {
+  id String @id
+  digest String
+  manifest Json
+  appliedAt DateTime?
+  rolledBackAt DateTime?
+  createdAt DateTime @default(now())
+}
+
+model CatalogStaging {
+  batchId String
+  kind String
+  url String
+  payload Json
+  @@id([batchId, kind, url])
+  @@index([batchId, kind])
+}
+
+model CatalogRedirect {
+  oldPath String @id
+  newPath String
+  code Int @default(301)
+  source String
+  createdAt DateTime @default(now())
+  @@index([source])
+}
+
+model CatalogChangeLog {
+  id Int @id @default(autoincrement())
+  batchId String
+  productId Int
+  url String
+  oldData Json
+  newData Json
+  appliedAt DateTime @default(now())
+  @@unique([batchId, productId])
+}
+
+model CatalogProductUrl {
+  url String @id
+  productId Int
+  source String
+  @@index([productId])
+}
+
+model CatalogReview {
+  url String @id
+  batchId String
+  payload Json
+  decision String?
+  decidedValue Json?
+  decidedBy String?
+  decidedAt DateTime?
+  @@index([batchId, decision])
 }
 
 model Category {

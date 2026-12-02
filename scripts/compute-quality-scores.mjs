@@ -79,6 +79,15 @@ async function writeWithRetry(sql, attempts = 3) {
 }
 
 async function run() {
+  const cohortActive = await prisma.adminSetting.findUnique({
+    where: { key: 'seo_cohort_policy_active' },
+    select: { value: true },
+  }).catch(() => null);
+  if (cohortActive?.value === 'true' && !DRY_RUN && !SAMPLE_SIZE) {
+    throw new Error(
+      'Search-driven SEO cohorts are active. This legacy full writer uses a global score threshold and would undo GSC/FPGA protection. Run it with --dry-run only, then apply scripts/apply-seo-index-cohorts.mjs.'
+    );
+  }
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   console.log('  📊 Product Quality Score Computation (v2)');
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');

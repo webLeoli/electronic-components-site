@@ -44,6 +44,12 @@ const ids = loadIds();
 const BATCH = 1000;
 
 (async () => {
+  const cohortActive = await prisma.adminSetting.findUnique({
+    where: { key: 'seo_cohort_policy_active' }, select: { value: true },
+  }).catch(() => null);
+  if (cohortActive?.value === 'true') {
+    throw new Error('Search-driven SEO cohorts are active. This legacy subset writer would overwrite cohort decisions; rescore quality, then re-run apply-seo-index-cohorts.mjs.');
+  }
   console.log(`Rescoring ${ids.length.toLocaleString()} products with threshold=${THRESHOLD}`);
   console.log(`Showing up to ${SAMPLES} sample rows; aggregate stats at the end.\n`);
 

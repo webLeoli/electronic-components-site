@@ -1,4 +1,5 @@
 import { hasConfirmedStock } from './seo';
+import { safeCatalogDescription } from './catalog-policy.js';
 export {
   getProductRepresentativeImage,
   getProductDisplayImage,
@@ -443,10 +444,11 @@ export function generateProductAlt(product) {
   // Manufacturer
   if (product.manufacturer) parts.push(product.manufacturer);
 
-  // Short description or derive from category
-  if (product.description) {
+  // Short sanitized description or derive from category
+  const safeDesc = safeCatalogDescription(product.description);
+  if (safeDesc) {
     // Take first ~60 chars of description, truncate at last space
-    let desc = product.description.substring(0, 60);
+    let desc = safeDesc.substring(0, 60);
     const lastSpace = desc.lastIndexOf(' ');
     if (lastSpace > 30) desc = desc.substring(0, lastSpace);
     parts.push(desc);

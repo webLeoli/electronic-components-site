@@ -104,6 +104,7 @@ export default function AdminSeoPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', marginBottom: '20px' }}>
           <StatBox label="Total Products" value={sitemap.totalProducts} />
           <StatBox label="Indexable Products" value={sitemap.indexableProducts} tone="#22c55e" />
+          <StatBox label="Submitted Products" value={sitemap.submittedProducts} tone="#a78bfa" />
           <StatBox label="Product Sitemaps" value={sitemap.productSitemaps} tone="#38bdf8" />
           <StatBox label="URLs Per Product Sitemap" value={sitemap.productsPerSitemap} />
           <StatBox label="Custom URLs" value={sitemap.customUrlCount} />

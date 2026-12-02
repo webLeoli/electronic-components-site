@@ -189,7 +189,7 @@ export default function QualityPage() {
               Send the exact part number, quantity, application risk, and documentation requirement. We will confirm what can be verified before quoting.
             </p>
             <div style={{ display: 'flex', gap: 'var(--space-md)', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <Link href="/rfq?category=Quality%20Verification" className="btn btn-primary btn-lg">Request Verification Quote</Link>
+              <Link href="/rfq?category=Quality%20Verification" rel="nofollow" className="btn btn-primary btn-lg">Request Verification Quote</Link>
               <Link href="/fpga-sourcing" className="btn btn-secondary btn-lg">FPGA Sourcing</Link>
             </div>
           </div>

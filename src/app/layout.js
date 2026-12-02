@@ -59,27 +59,6 @@ export default function RootLayout({ children }) {
         {/* DNS prefetch + preconnect for fastest possible font delivery */}
         {/* Preload font CSS → browser starts download before parser reaches stylesheet link */}
         <link rel="manifest" href="/manifest.webmanifest" />
-        {/* Site navigation schema for Google sitelinks accuracy */}
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'ItemList',
-          itemListElement: [
-            ['FPGA & CPLD Sourcing', `${SITE_URL}/fpga-sourcing`],
-            ['Robotics Component Sourcing', `${SITE_URL}/robotics-sourcing`],
-            ['Electronic Component Categories', `${SITE_URL}/category`],
-            ['Request for Quote', `${SITE_URL}/rfq`],
-            ['BOM Quote Tool', `${SITE_URL}/bom`],
-            ['Manufacturers', `${SITE_URL}/manufacturers`],
-            ['Technical Articles', `${SITE_URL}/blog`],
-            ['Quality Assurance', `${SITE_URL}/quality`],
-            ['About Us', `${SITE_URL}/about`],
-            ['Contact Us', `${SITE_URL}/contact`],
-          ].map(([name, url], i) => ({
-            '@type': 'ListItem',
-            position: i + 1,
-            item: { '@type': 'SiteNavigationElement', name, url },
-          })),
-        })}} />
         <Suspense fallback={null}>
           <CodeInjection />
         </Suspense>

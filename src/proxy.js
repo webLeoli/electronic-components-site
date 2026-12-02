@@ -1,4 +1,9 @@
 import { NextResponse } from 'next/server';
+import redirects from './data/catalog-redirects.json';
+import { normalizeProductPath } from './lib/catalog-policy.js';
+import { retiredManufacturerSlugs } from './lib/manufacturer-canonical.js';
+
+const retiredBrands = retiredManufacturerSlugs();
 
 // Pages accessible only by role (matches admin layout NAV_ITEMS)
 const ROLE_RESTRICTED_PAGES = {
@@ -74,8 +79,127 @@ async function verifySessionToken(token) {
   }
 }
 
+const LEGACY_PHP_REDIRECT_PREFIXES = [
+  { prefix: '/fpga/', target: '/fpga-sourcing' },
+  { prefix: '/examples/vga/', target: '/fpga-sourcing' },
+  { prefix: '/examples/characterlcd/', target: '/fpga-sourcing' },
+  { prefix: '/examples/seven_segment/', target: '/fpga-sourcing' },
+  { prefix: '/examples/period/', target: '/fpga-sourcing' },
+  { prefix: '/vhdl/', target: '/blog/how-to-choose-right-fpga' },
+  { prefix: '/vhdl_dic/', target: '/blog/how-to-choose-right-fpga' },
+  { prefix: '/simulation/', target: '/blog/how-to-choose-right-fpga' },
+  { prefix: '/examples/myfirstmicroblaze/', target: '/blog/artix-7-vs-spartan-7-vs-kintex-7' },
+  { prefix: '/examples/chipscope/', target: '/blog/artix-7-vs-spartan-7-vs-kintex-7' },
+  { prefix: '/examples/myfirstnios/', target: '/blog/sourcing-altera-cyclone-legacy' },
+  { prefix: '/digit_dsgn/', target: '/blog/cpld-vs-fpga' },
+  { prefix: '/examples/basic/', target: '/blog/cpld-vs-fpga' },
+  { prefix: '/examples/servo/', target: '/robotics-sourcing/fpga-logic' },
+  { prefix: '/pcb/', target: '/bom' },
+];
+
+function resolveLegacyPhpRedirectTarget(lowerPath) {
+  if (lowerPath === '/index.php') return '/';
+  if (lowerPath === '/examples/index.php') return '/blog/how-to-choose-right-fpga';
+  for (const rule of LEGACY_PHP_REDIRECT_PREFIXES) {
+    if (lowerPath.startsWith(rule.prefix)) return rule.target;
+  }
+  return null;
+}
+
+function buildLegacyPhpGoneHtml(pathname) {
+  const safePath = String(pathname || '').replace(/[<>&"']/g, ch => ({
+    '<': '&lt;',
+    '>': '&gt;',
+    '&': '&amp;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch]));
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>410 Gone — Retired Tutorial Page | FPGACenter</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 48px 20px; background: #f8fafc; color: #0f172a; }
+    main { max-width: 640px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; }
+    h1 { font-size: 24px; margin: 0 0 12px; }
+    p { line-height: 1.65; color: #475569; margin: 0 0 16px; }
+    code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+    .links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+    a { display: inline-block; padding: 10px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; }
+    .primary { background: #0f766e; color: #fff; }
+    .secondary { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Page Permanently Retired (410 Gone)</h1>
+    <p>The legacy tutorial URL <code>${safePath}</code> from the archived website has been permanently retired and is no longer served.</p>
+    <p>Visit our active FPGA sourcing catalog or engineering part-number decoder instead:</p>
+    <div class="links">
+      <a class="primary" href="/fpga-sourcing">FPGA &amp; CPLD Sourcing</a>
+      <a class="secondary" href="/tools/fpga-part-number-decoder">FPGA Part Number Decoder</a>
+      <a class="secondary" href="/">FPGACenter Home</a>
+    </div>
+  </main>
+</body>
+</html>`;
+}
+
 export async function proxy(request) {
   const { pathname } = request.nextUrl;
+
+  if (/\.php$/i.test(pathname)) {
+    const lowerPath = pathname.toLowerCase();
+    const redirectTarget = resolveLegacyPhpRedirectTarget(lowerPath);
+    if (redirectTarget) {
+      const targetUrl = request.nextUrl.clone();
+      targetUrl.pathname = redirectTarget;
+      return NextResponse.redirect(targetUrl, 301);
+    }
+    return new NextResponse(buildLegacyPhpGoneHtml(pathname), {
+      status: 410,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+  }
+
+  // Supplier ordering codes frequently contain a literal slash (for example
+  // PIC18F87K22T-I/PT and LM2679SD-3.3/NOPB). Old feeds and external links can
+  // expose that slash as an extra path segment, which cannot match the
+  // /product/[manufacturer]/[partNumber] route and previously returned 404.
+  // Consolidate those URLs onto the encoded canonical product path. Keep the
+  // query string intact and use a permanent redirect so crawl signals merge.
+  if (pathname.startsWith('/product/')) {
+    const normalized = normalizeProductPath(pathname);
+    const segments = normalized.split('/');
+    const target = redirects[normalized] || redirects[pathname] ||
+      (retiredBrands[segments[2]] ? `/product/${retiredBrands[segments[2]]}/${segments.slice(3).join('/')}` : null);
+    if (target || normalized !== pathname) {
+      const canonicalUrl = request.nextUrl.clone();
+      canonicalUrl.pathname = target || normalized;
+      return NextResponse.redirect(canonicalUrl, 301);
+    }
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set('x-catalog-original-path', new URL(request.url).pathname);
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
+  const manufacturerPath = pathname.match(/^\/manufacturer\/([^/]+)$/);
+  if (manufacturerPath) {
+    const slug = manufacturerPath[1].toLowerCase();
+    const nextSlug = retiredBrands[slug] || slug;
+    if (nextSlug !== manufacturerPath[1]) {
+      const canonicalUrl = request.nextUrl.clone();
+      canonicalUrl.pathname = `/manufacturer/${nextSlug}`;
+      return NextResponse.redirect(canonicalUrl, 301);
+    }
+  }
 
   // Only protect /admin/* routes (except login page)
   if (pathname.startsWith('/admin') && !pathname.startsWith('/admin/login')) {
@@ -158,5 +282,5 @@ export async function proxy(request) {
 }
 
 export const config = {
-  matcher: ['/admin', '/admin/:path*', '/api/admin/:path*'],
+  matcher: ['/admin', '/admin/:path*', '/api/admin/:path*', '/product/:path*', '/manufacturer/:path*', '/((?!_next/).+\\.php)'],
 };

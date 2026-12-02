@@ -1,6 +1,5 @@
 import { ImageResponse } from 'next/og';
 
-export const runtime = 'edge';
 export const alt = 'FPGACenter — Hard-to-Find & Obsolete Electronic Components';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
@@ -49,7 +48,7 @@ export default function Image() {
           }}>
             <span style={{ color: 'white', fontSize: 44, fontWeight: 900, fontFamily: 'sans-serif', lineHeight: 1 }}>F</span>
           </div>
-          <span style={{ color: '#E8EDF2', fontSize: 48, fontWeight: 900, fontFamily: 'sans-serif', letterSpacing: '-1px' }}>
+          <span style={{ color: '#E8EDF2', fontSize: 48, fontWeight: 900, fontFamily: 'sans-serif', letterSpacing: '-1px', display: 'flex' }}>
             FPGA<span style={{ color: '#FF6B00' }}>Center</span>
           </span>
         </div>
@@ -63,8 +62,10 @@ export default function Image() {
           lineHeight: 1.15,
           maxWidth: '680px',
           marginBottom: '24px',
+          display: 'flex',
+          flexWrap: 'wrap',
         }}>
-          Hard-to-Find &amp; Obsolete{' '}
+          Hard-to-Find &amp; Obsolete{'\u00A0'}
           <span style={{ color: '#3B82F6' }}>Electronic Components</span>
         </div>
 
@@ -77,15 +78,15 @@ export default function Image() {
           marginBottom: '44px',
           lineHeight: 1.5,
         }}>
-          Quality guaranteed · No minimum order · Fast global shipping
+          IDEA-STD-1010-aligned inspection · Flexible quantity · Global shipping
         </div>
 
         {/* Stats row */}
         <div style={{ display: 'flex', gap: '40px' }}>
           {[
-            { value: '10K+', label: 'Part Numbers' },
-            { value: '500+', label: 'Manufacturers' },
-            { value: '60+', label: 'Countries' },
+            { value: '717K+', label: 'Part Numbers' },
+            { value: '320+', label: 'Manufacturers' },
+            { value: '24h', label: 'Target RFQ Reply' },
           ].map((stat) => (
             <div key={stat.label} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <span style={{ color: '#FF6B00', fontSize: 32, fontWeight: 800, fontFamily: 'sans-serif' }}>

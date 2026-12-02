@@ -337,7 +337,7 @@ async function importProducts(packageDir, manifest, apply, batchSize) {
     const ops = current.map(row => {
       const data = productData(row, categoryMap);
       return prisma.product.upsert({
-        where: { partNumber: row.partNumber },
+        where: { manufacturer_partNumber: { manufacturer: data.manufacturer, partNumber: row.partNumber } },
         create: {
           partNumber: row.partNumber,
           ...data,

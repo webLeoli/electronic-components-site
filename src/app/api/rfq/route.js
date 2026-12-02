@@ -476,6 +476,9 @@ export async function POST(request) {
     return NextResponse.json({
       success: true,
       id: rfq.id,
+      // Acceptance is not qualification: exclude hard-spam from analytics,
+      // while retaining the existing customer response and review workflow.
+      analyticsEligible: !isSpam,
       message: 'Your quote request has been submitted successfully.',
     });
   } catch (e) {

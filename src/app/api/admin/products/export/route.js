@@ -44,8 +44,8 @@ const toRow = (p) => [
  * query ran to completion regardless. On the single-instance PM2 setup that is
  * enough for one admin to take the site down by double-clicking Export.
  *
- * partNumber is @unique, so it doubles as the pagination cursor and the sort
- * key stays exactly what it was.
+ * Manufacturer + part number is unique. Both fields participate in the
+ * cursor so equal PNs under different brands cannot be skipped or repeated.
  */
 export async function GET(request) {
   const authError = await requireAuth(request);
@@ -70,8 +70,8 @@ export async function GET(request) {
       try {
         const batch = await prisma.product.findMany({
           take: BATCH_SIZE,
-          ...(cursor ? { skip: 1, cursor: { partNumber: cursor } } : {}),
-          orderBy: { partNumber: 'asc' },
+          ...(cursor ? { skip: 1, cursor: { manufacturer_partNumber: cursor } } : {}),
+          orderBy: [{ partNumber: 'asc' }, { manufacturer: 'asc' }],
           include: { category: { select: { name: true } } },
         });
 
@@ -81,7 +81,7 @@ export async function GET(request) {
           return;
         }
 
-        cursor = batch[batch.length - 1].partNumber;
+        cursor = { partNumber: batch[batch.length - 1].partNumber, manufacturer: batch[batch.length - 1].manufacturer };
         controller.enqueue(
           encoder.encode(batch.map((p) => toRow(p).map(csvCell).join(',')).join('\r\n') + '\r\n')
         );

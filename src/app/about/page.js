@@ -29,7 +29,7 @@ const MILESTONES = [
   { year: '2020', title: 'Quality system',   desc: 'Adopted incoming inspection procedures aligned with IDEA-STD-1010 protocol and IPC-1601 PCN monitoring.' },
   { year: '2022', title: 'Platform launch',  desc: 'Launched the online catalog and RFQ platform, enabling part search, BOM submission, and direct sourcing inquiries.' },
   { year: '2024', title: 'Sourcing network', desc: 'Grew the qualified supplier network to cover authorised, franchised, and specialty channels across Asia, Europe, and North America.' },
-  { year: '2026', title: 'Catalog expanded', desc: 'Reached 720,000+ part numbers across 380+ manufacturers, with particular depth in obsolete FPGAs, CPLDs, and legacy ICs.' },
+  { year: '2026', title: 'Catalog expanded', desc: 'Reached 717,000+ part numbers across 320+ manufacturers, with particular depth in obsolete FPGAs, CPLDs, and legacy ICs.' },
 ];
 
 // Sourcing process — explicit, conservative, mirrors blog post language to
@@ -78,13 +78,13 @@ const VALUES = [
   { icon: '▲', title: 'Verify, don\'t assume', desc: 'Every non-authorised lot passes through inspection before it ships. Documentation accompanies every shipment.' },
   { icon: '●', title: 'Long-horizon customers', desc: 'Most of our revenue comes from sustaining-engineering and procurement teams supporting products with 10-20 year lifecycles. We optimise for the long relationship, not the single transaction.' },
   { icon: '◆', title: 'Specialty, not breadth', desc: 'We focus on the parts other distributors stop carrying — obsolete ICs, legacy FPGAs and CPLDs, and hard-to-find inventory — rather than competing on commodity volume.' },
-  { icon: '►', title: 'Operational responsiveness', desc: 'Same-day quoting on in-stock parts. Express dispatch from Hong Kong logistics to most countries in 2-7 business days.' },
+  { icon: '►', title: 'Operational responsiveness', desc: 'Fast quoting on verified lots. Express dispatch from Hong Kong logistics to most countries in 2-7 business days.' },
 ];
 
 const FAQS = [
   {
     q: 'What types of parts does FPGACenter source?',
-    a: 'Our focus is obsolete and hard-to-find electronic components: legacy FPGAs and CPLDs (Spartan, Cyclone, MachXO, MAX series), end-of-life ICs, NRND parts, and specialty inventory across 380+ manufacturers. We also support BOM lifecycle analysis for procurement teams running quarterly risk reviews.',
+    a: 'Our focus is obsolete and hard-to-find electronic components: legacy FPGAs and CPLDs (Spartan, Cyclone, MachXO, MAX series), end-of-life ICs, NRND parts, and specialty inventory across 320+ manufacturers. We also support BOM lifecycle analysis for procurement teams running quarterly risk reviews.',
   },
   {
     q: 'Are FPGACenter\'s parts authentic?',
@@ -100,7 +100,7 @@ const FAQS = [
   },
   {
     q: 'How quickly can FPGACenter ship?',
-    a: 'In-stock items typically dispatch same-day for orders placed before our cut-off, with express delivery to most countries in 2-7 business days. Specialty-sourced obsolete parts have longer lead times depending on availability — typical range is 1-6 weeks.',
+    a: 'Confirmed stock lots typically dispatch promptly from our Hong Kong or Shenzhen logistics hubs, with express delivery to most countries in 2-7 business days. Specialty-sourced obsolete parts have longer lead times depending on availability — typical range is 1-6 weeks.',
   },
   {
     q: 'Do you support BOM analysis?',
@@ -113,15 +113,16 @@ export const revalidate = 3600;
 
 export default async function AboutPage() {
   // Pull live counts so the stats block is always accurate
-  let totalProducts = 720000;
-  let totalManufacturers = 380;
-  let totalIndexable = 525000;
+  let totalProducts = 717000;
+  let totalManufacturers = 322;
+  // Active non-duplicate counts match homepage & /manufacturers
   try {
-    [totalProducts, totalManufacturers, totalIndexable] = await Promise.all([
-      prisma.product.count(),
-      prisma.manufacturer.count(),
-      prisma.product.count({ where: { indexable: true } }),
+    const [prodCnt, mfrRows] = await Promise.all([
+      prisma.product.count({ where: { duplicateOfId: null, catalogState: 'active' } }),
+      prisma.$queryRawUnsafe('SELECT COUNT(*)::int AS cnt FROM "Manufacturer" m INNER JOIN (SELECT DISTINCT "manufacturer" FROM "Product" WHERE "duplicateOfId" IS NULL AND "catalogState" = \'active\') p ON p."manufacturer" = m.name'),
     ]);
+    totalProducts = prodCnt;
+    totalManufacturers = mfrRows?.[0]?.cnt || 322;
   } catch {}
 
   // Verifiable stats only — anything we can't substantiate is omitted.
@@ -138,7 +139,7 @@ export default async function AboutPage() {
   // unsubstantiated — ECIA membership is typically for manufacturers; add
   // back only if FPGACenter has documented membership.)
   const CERTS = [
-    { name: 'ISO 9001:2015',         desc: 'Quality Management System' },
+    { name: 'ISO 9001-aligned',      desc: 'Quality management & supplier controls' },
     { name: 'IDEA-STD-1010-aligned', desc: 'Receiving inspection protocol' },
     { name: 'Market risk screening', desc: 'Supplier and lot-risk review' },
   ];

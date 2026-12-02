@@ -7,9 +7,14 @@
 //   npm run db:maintain
 //
 // Idempotent: clears rows that no longer match, sets rows that now match.
-import 'dotenv/config';
+import { config } from 'dotenv';
 import { PrismaClient } from '@prisma/client';
 import { runPostImportMaintenance } from './post-import-maintenance.mjs';
+
+const envEq = process.argv.find(a => a.startsWith('--env='));
+const envIdx = process.argv.indexOf('--env');
+const envPath = envEq ? envEq.split('=').slice(1).join('=') : (envIdx >= 0 ? process.argv[envIdx + 1] : null);
+config({ path: envPath || '.env', override: true, quiet: true });
 
 const prisma = new PrismaClient();
 await runPostImportMaintenance(prisma);

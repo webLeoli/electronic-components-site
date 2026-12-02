@@ -3,7 +3,7 @@ import { SITE_NAME, SITE_URL } from '@/lib/seo';
 
 export const metadata = {
   title: 'Shipping & Delivery',
-  description: 'Fast worldwide shipping for electronic components. Same-day dispatch available. Express delivery via DHL, FedEx, UPS to 60+ countries. ESD-safe packaging.',
+  description: 'Fast worldwide shipping for electronic components. Dispatch from Shenzhen and Hong Kong logistics hubs after inspection via DHL, FedEx, UPS to 60+ countries. ESD-safe packaging.',
   alternates: { canonical: `${SITE_URL}/shipping` },
   openGraph: {
     title: `Shipping & Delivery | ${SITE_NAME}`,
@@ -70,7 +70,7 @@ export default function ShippingPage() {
               Fast <span className="text-accent">Global</span> Shipping
             </h1>
             <p style={{ fontSize: '18px', color: 'var(--color-text-secondary)', lineHeight: 1.8, maxWidth: '600px', margin: '0 auto' }}>
-              Same-day dispatch for in-stock items. Express delivery to 60+ countries
+              Global dispatch from our Shenzhen and Hong Kong logistics hubs once lot verification is complete. Express delivery to 60+ countries
               with full tracking and ESD-safe packaging.
             </p>
           </div>
@@ -172,12 +172,12 @@ export default function ShippingPage() {
               <h2 style={{ fontSize: '18px', fontWeight: 700, marginBottom: 'var(--space-md)' }}>📋 Important Information</h2>
               <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)' }}>
                 {[
-                  'Orders placed before 2:00 PM (EST) ship the same day for in-stock items.',
-                  'Customs duties and import taxes are the responsibility of the buyer.',
-                  'Hazardous goods (batteries, etc.) may require special shipping arrangements.',
-                  'Free shipping on orders over $500 within the continental United States.',
-                  'All shipments include full insurance coverage at no additional cost.',
-                  'Real-time tracking number provided immediately after dispatch.',
+                  'Dispatch lead times are confirmed on each quotation after incoming inspection and lot verification (Mon–Fri HKT / UTC+8).',
+                  'Customs duties, import VAT, and destination clearance charges are the responsibility of the buyer unless otherwise agreed in writing.',
+                  'Shipping on customer carrier accounts (DHL, FedEx, UPS) is supported for qualified B2B orders.',
+                  'Moisture-sensitive and static-sensitive ICs ship in ESD shielding and IPC/JEDEC J-STD-033 dry-pack barrier bags.',
+                  'Transit insurance options and Incoterms (typically EXW or FCA Hong Kong/Shenzhen) are specified per quotation.',
+                  'Carrier waybill and tracking details are provided immediately upon dispatch.',
                 ].map((note, i) => (
                   <li key={i} style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.6, paddingLeft: '20px', position: 'relative' }}>
                     <span style={{ position: 'absolute', left: 0, color: 'var(--color-success)' }}>✓</span>

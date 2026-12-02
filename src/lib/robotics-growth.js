@@ -25,6 +25,7 @@ const SUBSYSTEMS = [
     role: "Real-time motor control, encoder interfaces, sensor fusion, I/O expansion",
     title:
       "Chinese FPGA & CPLD Alternatives for Robotics Motion and Sensor Fusion",
+    seoTitle: "Chinese FPGA & CPLD Alternatives for Robotics",
     shortTitle: "FPGA / Programmable Logic",
     // Hand-written for SERP display: keep under ~160 chars or Google truncates it.
     metaDescription:
@@ -142,7 +143,7 @@ export function getSubsystemBySlug(slug) {
 function chineseBrandWhere(subsystem) {
   return {
     AND: [
-      { duplicateOfId: null },
+      { duplicateOfId: null, catalogState: "active" },
       {
         OR: subsystem.chineseBrands.map((brand) => ({
           manufacturer: { contains: brand, mode: "insensitive" },
@@ -168,9 +169,13 @@ export async function getSubsystemStats(subsystem) {
         stock: true,
         minPrice: true,
         status: true,
+        lifecycle: true,
+        lifecycleConfidence: true,
+        engineeringSample: true,
         category: { select: { slug: true, name: true } },
       },
       orderBy: [
+        { indexable: "desc" },
         { stock: "desc" },
         { qualityScore: "desc" },
         { partNumber: "asc" },
@@ -197,6 +202,6 @@ export const getCachedSubsystemStats = unstable_cache(
     const subsystem = getSubsystemBySlug(slug);
     return subsystem ? getSubsystemStats(subsystem) : null;
   },
-  ["robotics-subsystem-stats"],
+  ["robotics-subsystem-stats-v3"],
   { revalidate: 3600, tags: ["robotics-sourcing"] },
 );

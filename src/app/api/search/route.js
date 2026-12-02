@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { safeCatalogDescription } from '@/lib/catalog-policy';
 import prisma from '@/lib/db';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
 import {
@@ -37,10 +38,10 @@ export async function GET(request) {
 
   try {
     // Layer 1: prefix matches on partNumber (highest relevance).
-    // duplicateOfId: null drops rows consolidated by dedupe-part-numbers.mjs —
+    // duplicateOfId: null, catalogState: 'active' drops rows consolidated by dedupe-part-numbers.mjs —
     // a punctuation variant of a part already in the list is not a second result.
     const prefixMatches = await prisma.product.findMany({
-      where: { partNumber: { startsWith: q, mode: 'insensitive' }, duplicateOfId: null },
+      where: { partNumber: { startsWith: q, mode: 'insensitive' }, duplicateOfId: null, catalogState: 'active' },
       select: PRODUCT_SELECT,
       orderBy: { stock: 'desc' },
       take: limit,
@@ -61,7 +62,7 @@ export async function GET(request) {
             ...canonicalNamesForQuery(q).map(name => ({ manufacturer: { equals: name } })),
           ],
           partNumber: { notIn: [...prefixIds] },
-          duplicateOfId: null,
+          duplicateOfId: null, catalogState: 'active',
         },
         select: PRODUCT_SELECT,
         orderBy: { stock: 'desc' },
@@ -85,7 +86,7 @@ export async function GET(request) {
         where: {
           description: { contains: q, mode: 'insensitive' },
           partNumber: { notIn: [...prefixIds] },
-          duplicateOfId: null,
+          duplicateOfId: null, catalogState: 'active',
         },
         select: PRODUCT_SELECT,
         take: DESCRIPTION_POOL,
@@ -109,10 +110,10 @@ export async function GET(request) {
         { manufacturer: { contains: q, mode: 'insensitive' } },
       ],
       brandNames: canonicalNamesForQuery(q),
-      baseWhere: { duplicateOfId: null },
+      baseWhere: { duplicateOfId: null, catalogState: 'active' },
     });
 
-    return NextResponse.json({ products, total, totalCapped: capped, countCap: SEARCH_COUNT_CAP });
+    return NextResponse.json({ products: products.map(({ stock, minPrice, ...p }) => ({ ...p, description: safeCatalogDescription(p.description) })), total, totalCapped: capped, countCap: SEARCH_COUNT_CAP });
   } catch (e) {
     console.error('[API Search] Error:', e.message);
     return NextResponse.json({ products: [], total: 0, error: 'Search failed' }, { status: 500 });

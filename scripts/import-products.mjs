@@ -827,7 +827,7 @@ async function flushBatch(batch, opts, cache, logger, stats) {
       } else if (opts.mode === 'update') {
         // Upsert: create or update only non-null fields
         const existing = await prisma.product.findUnique({
-          where: { partNumber: item.partNumber },
+          where: { manufacturer_partNumber: { manufacturer: productData.manufacturer, partNumber: item.partNumber } },
           select: { id: true },
         });
 
@@ -841,7 +841,7 @@ async function flushBatch(batch, opts, cache, logger, stats) {
           }
           if (Object.keys(updateData).length > 0) {
             await prisma.product.update({
-              where: { partNumber: item.partNumber },
+              where: { manufacturer_partNumber: { manufacturer: productData.manufacturer, partNumber: item.partNumber } },
               data: { ...updateData, contentUpdatedAt },
             });
             stats.updated++;
@@ -857,7 +857,7 @@ async function flushBatch(batch, opts, cache, logger, stats) {
       } else if (opts.mode === 'overwrite') {
         // Upsert: always overwrite all fields
         await prisma.product.upsert({
-          where: { partNumber: item.partNumber },
+          where: { manufacturer_partNumber: { manufacturer: productData.manufacturer, partNumber: item.partNumber } },
           create: { partNumber: item.partNumber, ...productData, contentUpdatedAt },
           update: { ...productData, contentUpdatedAt },
         });

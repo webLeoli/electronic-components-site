@@ -1,13 +1,25 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { decodePartNumber, EXAMPLE_PARTS } from '@/lib/fpga-part-decode';
+import { trackFunnelEvent } from '@/lib/lead-analytics';
 
 export default function DecoderTool() {
   const [input, setInput] = useState('');
   const trimmed = input.trim();
-  const result = trimmed.length >= 4 ? decodePartNumber(trimmed) : null;
+  const result = useMemo(() => trimmed.length >= 4 ? decodePartNumber(trimmed) : null, [trimmed]);
+  const lastTracked = useRef('');
+  useEffect(() => {
+    if (!result || result.normalized === lastTracked.current) return;
+    const timer = setTimeout(() => {
+      lastTracked.current = result.normalized;
+      trackFunnelEvent('fpga_decode', { tool_name: 'fpga_decoder', decode_status: result.partial ? 'family_only' : 'decoded' });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [result]);
+  const rfqHref = (part) => `/rfq?${new URLSearchParams({ part, from: 'decoder' })}`;
+  const onRfqClick = () => trackFunnelEvent('rfq_click', { rfq_entry: 'decoder', decode_status: result ? (result.partial ? 'family_only' : 'decoded') : 'unrecognized' });
 
   return (
     <div className="card" style={{ padding: 'var(--space-xl)', marginBottom: 'var(--space-2xl)' }}>
@@ -24,7 +36,12 @@ export default function DecoderTool() {
         onChange={(e) => setInput(e.target.value)}
         autoComplete="off"
         spellCheck={false}
+        maxLength={100}
+        aria-describedby="decoder-help"
       />
+      <p id="decoder-help" style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '8px' }}>
+        Paste the complete ordering code, including speed, package and temperature suffixes. Supported schemes are decoded instantly; family-only matches need manual verification.
+      </p>
 
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: 'var(--space-sm)' }}>
         {EXAMPLE_PARTS.map(pn => (
@@ -46,7 +63,7 @@ export default function DecoderTool() {
           The tool covers Xilinx 7-series, Spartan-6, UltraScale, XC9500, Altera Cyclone/Stratix (EP), MAX II/V/10,
           Lattice MachXO, and Microchip ProASIC3/IGLOO schemes. You can still{' '}
           <Link href={`/search?q=${encodeURIComponent(trimmed)}`}>search our catalog</Link> or{' '}
-          <Link href={`/rfq?part=${encodeURIComponent(trimmed)}`}>request a quote</Link> for this part.
+          <Link href={rfqHref(trimmed)} onClick={onRfqClick}>request a part-number review</Link> for this part.
         </div>
       )}
 
@@ -56,6 +73,12 @@ export default function DecoderTool() {
             <span style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-mono)' }}>{result.normalized}</span>
             <span className="badge badge-info">{result.vendor}</span>
             <span className="badge badge-success">{result.family}</span>
+          </div>
+
+          <div role="status" style={{ padding: 'var(--space-md)', background: 'var(--color-bg-secondary)', borderRadius: '8px', marginBottom: 'var(--space-md)' }}>
+            <strong>{result.partial ? 'Family recognized — full ordering code not verified' : 'Numbering scheme decoded — confirm the exact orderable part'}</strong>
+            <p style={{ fontSize: '14px', margin: '8px 0' }}>Carry this exact code into your enquiry. Decoding does not confirm stock, lifecycle status or an approved substitute.</p>
+            <Link href={rfqHref(result.normalized)} onClick={onRfqClick} className="btn btn-primary" style={{ width: '100%', maxWidth: '100%', whiteSpace: 'normal', textAlign: 'center', minHeight: '44px' }}>Check price &amp; availability for this part</Link>
           </div>
 
           {result.segments.length > 0 && (
@@ -91,7 +114,7 @@ export default function DecoderTool() {
             <Link href={`/search?q=${encodeURIComponent(result.normalized)}`} className="btn btn-secondary">
               Search catalog for this part
             </Link>
-            <Link href={`/rfq?part=${encodeURIComponent(result.normalized)}`} className="btn btn-primary">
+            <Link href={rfqHref(result.normalized)} onClick={onRfqClick} className="btn btn-primary">
               Request a quote
             </Link>
             {result.seriesSlug && (

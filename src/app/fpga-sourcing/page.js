@@ -9,21 +9,21 @@ import { formatInt } from '@/lib/text';
 export const revalidate = 3600;
 
 export const metadata = {
-  title: 'FPGA and CPLD Sourcing',
-  description: 'Source Xilinx, Altera, Intel, Lattice, Actel, and Microchip FPGA and CPLD parts with RFQ support for stock, date code, lead time, and alternates.',
+  title: 'Obsolete & Legacy FPGA and CPLD Sourcing',
+  description: 'Source obsolete, EOL, and legacy Xilinx, Altera/Intel, Lattice, Actel, and Microchip FPGA and CPLD components. Supplier RFQ checks for date code, package, lead time, and alternates.',
   alternates: { canonical: `${SITE_URL}/fpga-sourcing` },
   openGraph: {
-    title: `FPGA and CPLD Sourcing | ${SITE_NAME}`,
-    description: 'Legacy FPGA and CPLD sourcing for production continuity, repairs, shortages, and obsolete part replacement.',
+    title: `Obsolete & Legacy FPGA and CPLD Sourcing | ${SITE_NAME}`,
+    description: 'Obsolete, EOL, and legacy FPGA and CPLD supplier for production continuity, repairs, shortages, and verified alternate sourcing.',
     url: `${SITE_URL}/fpga-sourcing`,
     siteName: SITE_NAME,
     type: 'website',
-    images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: `${SITE_NAME} FPGA and CPLD Sourcing` }],
+    images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: `${SITE_NAME} Obsolete & Legacy FPGA and CPLD Sourcing` }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: `FPGA and CPLD Sourcing | ${SITE_NAME}`,
-    description: 'Legacy FPGA and CPLD sourcing with stock, date-code, lead-time, and alternate checks.',
+    title: `Obsolete & Legacy FPGA and CPLD Sourcing | ${SITE_NAME}`,
+    description: 'Obsolete and legacy FPGA/CPLD sourcing with date-code, package, lead-time, and alternate checks via RFQ.',
     images: [`${SITE_URL}/og-image.png`],
   },
 };
@@ -38,7 +38,6 @@ const getLandingData = unstable_cache(
 export default async function FpgaSourcingPage() {
   const seriesStats = await getLandingData();
   const totalParts = seriesStats.reduce((sum, series) => sum + series.total, 0);
-  const totalStocked = seriesStats.reduce((sum, series) => sum + series.inStock, 0);
   const totalRisk = seriesStats.reduce((sum, series) => sum + series.eolLike, 0);
   const featured = seriesStats.flatMap(series => series.samples.slice(0, 2)).slice(0, 10);
 
@@ -92,8 +91,9 @@ export default async function FpgaSourcingPage() {
               <button type="submit" className="search-btn">Search FPGA Parts</button>
             </form>
             <div className="growth-hero-actions">
-              <Link href="/rfq?category=FPGA%20and%20CPLD" className="btn btn-primary btn-lg">Request FPGA Quote</Link>
+              <Link href="/rfq?category=FPGA%20and%20CPLD" rel="nofollow" className="btn btn-primary btn-lg">Request FPGA Quote</Link>
               <Link href="/bom" className="btn btn-secondary btn-lg">Upload BOM</Link>
+              <Link href="/series/altera-stratix-v" className="btn btn-secondary btn-lg">Stratix V specs & PDN reference</Link>
             </div>
           </div>
 
@@ -103,8 +103,8 @@ export default async function FpgaSourcingPage() {
               <strong>FPGA/CPLD matches</strong>
             </div>
             <div>
-              <span>{formatCount(totalStocked)}</span>
-              <strong>stock signals</strong>
+              <span>RFQ</span>
+              <strong>availability on request</strong>
             </div>
             <div>
               <span>{formatCount(totalRisk)}</span>
@@ -131,7 +131,7 @@ export default async function FpgaSourcingPage() {
                 <p>{series.intro}</p>
                 <div className="series-card-stats">
                   <span>{formatInt(series.total)} matches</span>
-                  <span>{formatInt(series.inStock)} stocked</span>
+                  <span>Availability on request</span>
                 </div>
               </Link>
             ))}
@@ -147,7 +147,7 @@ export default async function FpgaSourcingPage() {
                 <h2 className="section-title">Programmable logic quote targets</h2>
                 <p className="section-subtitle">Sample parts from the FPGA/CPLD catalog. Final stock, lot, and price are confirmed by RFQ.</p>
               </div>
-              <Link href="/rfq?category=FPGA%20and%20CPLD" className="btn btn-primary">Quote a Part</Link>
+              <Link href="/rfq?category=FPGA%20and%20CPLD" rel="nofollow" className="btn btn-primary">Quote a Part</Link>
             </div>
             <div className="table-wrapper">
               <table className="table">
@@ -174,8 +174,8 @@ export default async function FpgaSourcingPage() {
                           {getAvailabilityText(product)}
                         </span>
                       </td>
-                      <td>{product.minPrice > 0 ? `$${product.minPrice.toFixed(product.minPrice < 1 ? 4 : 2)}` : 'RFQ'}</td>
-                      <td><Link href={`/rfq?part=${encodeURIComponent(product.partNumber)}`} className="btn btn-outline btn-sm">Verify</Link></td>
+                      <td>{'RFQ'}</td>
+                      <td><Link href={`/rfq?part=${encodeURIComponent(product.partNumber)}`} rel="nofollow" className="btn btn-outline btn-sm">Verify</Link></td>
                     </tr>
                   ))}
                 </tbody>
