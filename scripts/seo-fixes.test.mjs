@@ -130,7 +130,7 @@ test('robots.txt allows pagination and AI search bots while blocking search/face
 test('OpenResty guard permits valid category pagination past page 99 up to 19,999', () => {
   const guardConf = fs.readFileSync(new URL('../ops/openresty/00-fpgacenter-guard.conf', import.meta.url), 'utf8');
   assert.ok(!guardConf.includes('[1-9][0-9][0-9]+$'), 'Legacy >=100 page 404 rule still present');
-  const reMatch = guardConf.match(/~(\^\/category\/\.\*:[^\s]+)\s+1;/);
+  const reMatch = guardConf.match(/~(\^\/category\/\.\*:[^\s"]+)"?\s+1;/);
   assert.ok(reMatch, 'Expected deep-page regex in 00-fpgacenter-guard.conf');
   const re = new RegExp(reMatch[1]);
   assert.equal(re.test('/category/power-management:100'), false);
