@@ -9,21 +9,21 @@ import { formatInt } from '@/lib/text';
 export const revalidate = 3600;
 
 export const metadata = {
-  title: 'Obsolete & Legacy FPGA and CPLD Sourcing',
-  description: 'Source obsolete, EOL, and legacy Xilinx, Altera/Intel, Lattice, Actel, and Microchip FPGA and CPLD components. Supplier RFQ checks for date code, package, lead time, and alternates.',
+  title: 'Obsolete & Legacy FPGA Sourcing & Supplier',
+  description: 'Independent FPGA supplier for obsolete, EOL, and legacy Xilinx, Altera/Intel, Lattice, Actel, and Microchip FPGAs and CPLDs. Lot and date-code verification on every RFQ.',
   alternates: { canonical: `${SITE_URL}/fpga-sourcing` },
   openGraph: {
-    title: `Obsolete & Legacy FPGA and CPLD Sourcing | ${SITE_NAME}`,
-    description: 'Obsolete, EOL, and legacy FPGA and CPLD supplier for production continuity, repairs, shortages, and verified alternate sourcing.',
+    title: `Obsolete & Legacy FPGA Sourcing & Supplier | ${SITE_NAME}`,
+    description: 'Independent FPGA supplier for obsolete, EOL, and legacy FPGAs and CPLDs with lot and date-code verification.',
     url: `${SITE_URL}/fpga-sourcing`,
     siteName: SITE_NAME,
     type: 'website',
-    images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: `${SITE_NAME} Obsolete & Legacy FPGA and CPLD Sourcing` }],
+    images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: `${SITE_NAME} Obsolete & Legacy FPGA Sourcing & Supplier` }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: `Obsolete & Legacy FPGA and CPLD Sourcing | ${SITE_NAME}`,
-    description: 'Obsolete and legacy FPGA/CPLD sourcing with date-code, package, lead-time, and alternate checks via RFQ.',
+    title: `Obsolete & Legacy FPGA Sourcing & Supplier | ${SITE_NAME}`,
+    description: 'Obsolete and legacy FPGA/CPLD sourcing and supplier with lot and date-code verification via RFQ.',
     images: [`${SITE_URL}/og-image.png`],
   },
 };
@@ -77,7 +77,7 @@ export default async function FpgaSourcingPage() {
         <div className="container growth-hero-grid">
           <div>
             <div className="eyebrow">Legacy programmable logic sourcing</div>
-            <h1>FPGA and CPLD sourcing for production continuity</h1>
+            <h1>Obsolete &amp; Legacy FPGA Sourcing and Supplier</h1>
             <p>
               Find Xilinx, Altera, Intel, Lattice, Actel, and Microchip programmable logic parts.
               Send a single part number or a BOM to verify stock, date code, package, lead time, MOQ, and alternates.
@@ -106,10 +106,12 @@ export default async function FpgaSourcingPage() {
               <span>RFQ</span>
               <strong>availability on request</strong>
             </div>
-            <div>
-              <span>{formatCount(totalRisk)}</span>
-              <strong>EOL/obsolete/NRND records</strong>
-            </div>
+            {totalRisk > 0 && (
+              <div>
+                <span>{formatCount(totalRisk)}</span>
+                <strong>EOL/obsolete/NRND records</strong>
+              </div>
+            )}
           </aside>
         </div>
       </section>

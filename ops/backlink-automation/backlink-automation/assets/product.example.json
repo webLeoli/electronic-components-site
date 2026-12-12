@@ -1,0 +1,15 @@
+{
+  "id": "your-business",
+  "name": "",
+  "url": "https://example.com/",
+  "business_type": "",
+  "markets": [],
+  "facts_verified": false,
+  "descriptions": {"short": "", "medium": "", "long": ""},
+  "categories": [],
+  "contact_alias": "business-contact",
+  "credential_source": "user-managed-browser-or-secret-store",
+  "assets": {"logo": "", "screenshots": []},
+  "public_facts": {},
+  "source_evidence": []
+}

@@ -9,17 +9,14 @@ import { isDistributorBrand } from '@/lib/manufacturer-canonical';
 
 const MAX_URLS_PER_SITEMAP = 50000;
 const PRODUCTS_PER_SITEMAP = 50000;
-// NULL means "no experiment decision": preserve the established indexable
-// behaviour. Explicit false is the treatment group's sitemap-only exclusion.
-const SITEMAP_PRODUCT_WHERE = {
-  catalogState: 'active',
-  duplicateOfId: null,
-  indexable: true,
-  AND: [
-    { OR: [{ indexOverride: null }, { indexOverride: true }] },
-    { OR: [{ sitemapEligible: null }, { sitemapEligible: true }] },
-  ],
-};
+const TIER1_SQL_PREDICATE = `(
+  LOWER(COALESCE(c.slug, '')) IN ('fpgas', 'cplds', 'plds', 'fpga-config-proms', 'fpgas-with-mcu')
+  OR (
+    LOWER(COALESCE(c.slug, '')) = 'soc'
+    AND p.specs IS NOT NULL
+    AND p.specs ~* '"architecture"\\s*:\\s*"[^"]*fpga[^"]*"'
+  )
+)`;
 // Bump this whenever static-page content meaningfully changes (new pages added,
 // sitewide nav/layout changes). A stale value makes new URLs enter the sitemap
 // with a lastmod predating their existence, which teaches crawlers to distrust
@@ -81,7 +78,7 @@ export async function getCatalogSitemaps() {
 
   const productSitemapCount = getProductSitemapCount(productCount);
   for (let i = 1; i <= productSitemapCount; i++) {
-    sitemaps.push({ id: `products-${i}`, lastModified: productLastMod });
+    sitemaps.push({ id: `products-fpga-${i}`, lastModified: productLastMod });
   }
 
   return sitemaps;
@@ -111,7 +108,7 @@ export async function getSitemapEntries(id) {
     case 'custom':
       return getCustomPages();
     default: {
-      const match = normalizedId.match(/^products-(\d+)$/);
+      const match = normalizedId.match(/^products-fpga-(\d+)$/);
       if (!match) return [];
 
       const batchIndex = Number.parseInt(match[1], 10) - 1;
@@ -185,7 +182,7 @@ async function getCategoryPages() {
   // keep branch categories that have at least one populated descendant.
   const withProducts = new Set(
     (await prisma.$queryRaw`
-      SELECT DISTINCT "categoryId" FROM "Product" WHERE "categoryId" IS NOT NULL AND "duplicateOfId" IS NULL AND "catalogState" = 'active' AND "indexable" = true
+      SELECT DISTINCT "categoryId" FROM "Product" WHERE "categoryId" IS NOT NULL AND "duplicateOfId" IS NULL AND "catalogState" = 'active'
     `).map(row => row.categoryId),
   );
   const childrenByParent = new Map();
@@ -246,7 +243,7 @@ async function getManufacturerPages() {
     getManufacturerLastModDates(),
   ]);
   const withProducts = await prisma.$queryRawUnsafe(
-    `SELECT DISTINCT "manufacturer" FROM "Product" WHERE "duplicateOfId" IS NULL AND "catalogState" = 'active' AND "indexable" = true`
+    `SELECT DISTINCT "manufacturer" FROM "Product" WHERE "duplicateOfId" IS NULL AND "catalogState" = 'active'`
   );
   const populated = new Set(withProducts.map(row => row.manufacturer));
 
@@ -288,43 +285,46 @@ async function getProductPages(batchIndex) {
   if (!Number.isInteger(batchIndex) || batchIndex < 0) return [];
   const offset = batchIndex * PRODUCTS_PER_SITEMAP;
   if (!Number.isSafeInteger(offset)) return [];
-  const products = await prisma.$queryRaw`
+  const products = await prisma.$queryRawUnsafe(`
     SELECT p."partNumber", p.manufacturer, p."contentUpdatedAt", p."createdAt", p."qualityScore", p."isProgrammableLogic", p."seoClicks"
     FROM "Product" p
-    WHERE p."catalogState" = 'active' AND p."duplicateOfId" IS NULL AND p.indexable = true
-      AND p."indexOverride" IS DISTINCT FROM false
-      AND p."sitemapEligible" IS DISTINCT FROM false
+    INNER JOIN "Category" c ON c.id = p."categoryId"
+    WHERE p."catalogState" = 'active'
+      AND p."duplicateOfId" IS NULL
+      AND ${TIER1_SQL_PREDICATE}
     ORDER BY
       CASE
         WHEN COALESCE(p."seoClicks", 0) > 0 THEN 0
-        WHEN p."isProgrammableLogic" = true THEN 1
-        WHEN p.datasheet IS NOT NULL AND p.datasheet <> '' THEN 2
-        WHEN COALESCE(p."seoImpressions", 0) >= 5 THEN 3
-        ELSE 4
+        WHEN p.datasheet IS NOT NULL AND p.datasheet <> '' THEN 1
+        WHEN COALESCE(p."seoImpressions", 0) >= 5 THEN 2
+        ELSE 3
       END ASC,
       p."qualityScore" DESC,
       p.id ASC
-    LIMIT ${PRODUCTS_PER_SITEMAP} OFFSET ${offset}
-  `;
+    LIMIT $1 OFFSET $2
+  `, PRODUCTS_PER_SITEMAP, offset);
 
-  return products.map(product => {
-    const isHighPriority = (Boolean(product.isProgrammableLogic) && product.qualityScore >= TIERS.gold.min) || (product.seoClicks || 0) > 0;
-    return {
-      url: `${SITE_URL}${productPath(product.partNumber, product.manufacturer)}`,
-      lastModified: toIsoDate(product.contentUpdatedAt || product.createdAt),
-      // Gold-tier programmable-logic pages and proven demand SKUs get the higher crawl hint,
-      // preventing stale minPrice-inflated Tier 4 commodity scores from distorting hints.
-      changeFrequency: isHighPriority ? 'weekly' : 'monthly',
-      priority: isHighPriority ? 0.8 : 0.6,
-    };
-  });
+  return products.map(product => ({
+    url: `${SITE_URL}${productPath(product.partNumber, product.manufacturer)}`,
+    lastModified: toIsoDate(product.contentUpdatedAt || product.createdAt),
+    changeFrequency: 'weekly',
+    priority: 0.8,
+  }));
 }
 
 async function getSitemapEligibleProductCount() {
-  // This count defines which product shards are advertised. A transient DB
+  // This count defines which Tier 1 product shards are advertised. A transient DB
   // failure must propagate so the route returns a retryable 503; returning 0
   // here would cache a sitemap index that silently drops every product shard.
-  return prisma.product.count({ where: SITEMAP_PRODUCT_WHERE });
+  const rows = await prisma.$queryRawUnsafe(`
+    SELECT COUNT(*)::int AS cnt
+    FROM "Product" p
+    INNER JOIN "Category" c ON c.id = p."categoryId"
+    WHERE p."catalogState" = 'active'
+      AND p."duplicateOfId" IS NULL
+      AND ${TIER1_SQL_PREDICATE}
+  `);
+  return rows?.[0]?.cnt || 0;
 }
 
 async function safeProductCount(where) {

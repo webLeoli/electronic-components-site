@@ -1,5 +1,6 @@
 import prisma from './db.js';
 import { isIndexable, DEFAULT_INDEX_THRESHOLD } from './quality-score.js';
+import { parseTier2Allowlist } from './index-tier.js';
 
 // 2026-08-15: 50 → 44. Same story a second time — scoreSpecs stopped paying for
 // "-" placeholder spec slots, so every score moved down by the number of blanks
@@ -29,6 +30,39 @@ const DISABLED_KEY = 'quality_indexing_disabled';
 const CORE_THRESHOLD_KEY = 'seo_core_quality_threshold';
 const NONCORE_THRESHOLD_KEY = 'seo_noncore_quality_threshold';
 const IMPRESSION_FLOOR_KEY = 'seo_gsc_impression_floor';
+const TIER2_ALLOWLIST_KEY = 'seo_tier2_index_allowlist';
+
+let tier2AllowlistCache = { value: null, expiresAt: 0 };
+const TIER2_CACHE_TTL_MS = 60_000;
+
+async function getTier2IndexAllowlist() {
+  const now = Date.now();
+  if (tier2AllowlistCache.value && now < tier2AllowlistCache.expiresAt) {
+    return tier2AllowlistCache.value;
+  }
+  try {
+    const setting = await prisma.adminSetting.findUnique({
+      where: { key: TIER2_ALLOWLIST_KEY },
+      select: { value: true },
+    });
+    const parsed = parseTier2Allowlist(setting?.value || '');
+    tier2AllowlistCache = { value: parsed, expiresAt: now + TIER2_CACHE_TTL_MS };
+    return parsed;
+  } catch {
+    return new Set();
+  }
+}
+
+async function setTier2IndexAllowlist(slugs) {
+  const normalized = Array.from(parseTier2Allowlist(slugs)).join(',');
+  await prisma.adminSetting.upsert({
+    where: { key: TIER2_ALLOWLIST_KEY },
+    create: { key: TIER2_ALLOWLIST_KEY, value: normalized },
+    update: { value: normalized },
+  });
+  tier2AllowlistCache = { value: parseTier2Allowlist(normalized), expiresAt: Date.now() + TIER2_CACHE_TTL_MS };
+  return normalized;
+}
 
 const DEFAULT_COHORT_POLICY = Object.freeze({
   coreThreshold: 48,
@@ -133,7 +167,10 @@ async function setIndexingPolicy({ threshold, disabled }) {
 export {
   DEFAULT_INDEX_THRESHOLD,
   DEFAULT_COHORT_POLICY,
+  TIER2_ALLOWLIST_KEY,
   getIndexingPolicy,
+  getTier2IndexAllowlist,
+  setTier2IndexAllowlist,
   isProductIndexable,
   isScoreIndexable,
   setIndexingPolicy,

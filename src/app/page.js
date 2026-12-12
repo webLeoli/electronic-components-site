@@ -10,26 +10,30 @@ import { DISTRIBUTOR_BRANDS, isDistributorBrand } from '@/lib/manufacturer-canon
 import { buildProgrammableLogicWhere, getFpgaSeries } from '@/lib/fpga-growth';
 import { getSubsystems } from '@/lib/robotics-growth';
 import { getStatusInfo } from '@/lib/product-status';
+import { getSiteStats } from '@/lib/site-stats';
+import { TIER1_CATEGORY_SLUGS } from '@/lib/index-tier';
 import { unstable_cache } from 'next/cache';
 
 
 export const revalidate = 300;
 
+const HOME_TITLE = `Independent FPGA Distributor for Obsolete & Legacy Parts | ${SITE_NAME}`;
+
 export const metadata = {
-  title: { absolute: `${SITE_NAME} — Legacy FPGA, CPLD & Obsolete IC Sourcing` },
+  title: { absolute: HOME_TITLE },
   description: SITE_DESC,
   alternates: { canonical: SITE_URL },
   openGraph: {
-    title: `${SITE_NAME} — Legacy FPGA, CPLD & Obsolete IC Sourcing`,
+    title: HOME_TITLE,
     description: SITE_DESC,
     url: SITE_URL,
     siteName: SITE_NAME,
     type: 'website',
-    images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: `${SITE_NAME} - Obsolete & FPGA Component Sourcing` }],
+    images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: HOME_TITLE }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${SITE_NAME} — Legacy FPGA, CPLD & Obsolete IC Sourcing`,
+    title: HOME_TITLE,
     description: SITE_DESC,
     images: [`${SITE_URL}/og-image.png`],
   },
@@ -62,200 +66,118 @@ const PRODUCT_SELECT = {
 const FPGA_SERIES_SHORTCUTS = getFpgaSeries().slice(0, 8);
 const ROBOTICS_SUBSYSTEM_SHORTCUTS = getSubsystems();
 
-function getDailyRotationKey(date = new Date()) {
-  return date.toISOString().slice(0, 10);
+// Default curated FPGA & CPLD part numbers (B4). Overridden by AdminSetting
+// `homepage_featured_parts` (newline or comma separated part numbers).
+const DEFAULT_FEATURED_PARTS = [
+  'XC6SLX9-2TQG144C',
+  'XC7A35T-1CPG236C',
+  'XC3S500E-4FTG256I',
+  'XC7K325T-2FFG900I',
+  'EP4CE22E22C8N',
+  '5SGXEA7N2F45C2N',
+  'LCMXO2-7000HE-4TG144C',
+  'A3P250-VQG100I',
+];
+
+const FEATURED_OEM_ALLOWLIST = [
+  'Xilinx', 'AMD', 'Altera', 'Intel', 'Lattice Semiconductor', 'Lattice',
+  'Microchip', 'Microsemi', 'Actel', 'Atmel', 'QuickLogic', 'Efinix', 'Gowin', 'Achronix',
+];
+
+function parseFeaturedPartNumbers(raw) {
+  if (!raw) return [];
+  return String(raw)
+    .split(/[\r\n,;]+/)
+    .map(s => s.trim())
+    .filter(Boolean);
 }
 
-function hashSeed(input) {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
+const getFeaturedProducts = unstable_cache(
+  async () => {
+    let configuredParts = [];
+    try {
+      const setting = await prisma.adminSetting.findUnique({
+        where: { key: 'homepage_featured_parts' },
+        select: { value: true },
+      });
+      configuredParts = parseFeaturedPartNumbers(setting?.value);
+    } catch {}
 
-function seededRandom(seed) {
-  let t = seed + 0x6D2B79F5;
-  return () => {
-    t += 0x6D2B79F5;
-    let r = Math.imul(t ^ (t >>> 15), 1 | t);
-    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const getDailyRotatingProducts = unstable_cache(
-  async (rotationKey) => {
-    // Indexed boolean instead of the 30-branch ILIKE OR predicate: the flag is
-    // precomputed by scripts/flag-programmable-logic.mjs. The final fallback
-    // below still uses the live predicate in case the flag was never backfilled.
-    const where = {
-      isProgrammableLogic: true,
-      OR: [{ productType: null }, { productType: { not: { startsWith: 'Non-chip:' } } }],
-      stock: { gt: 0 },
-      duplicateOfId: null, catalogState: 'active', indexable: true,
-      status: { notIn: ['obsolete', 'eol', 'nrnd'] },
-      manufacturer: { notIn: Array.from(DISTRIBUTOR_BRANDS) },
-    };
-    const idRange = await prisma.product.aggregate({
-      where,
-      _min: { id: true },
-      _max: { id: true },
+    const targetList = configuredParts.length > 0 ? configuredParts : DEFAULT_FEATURED_PARTS;
+    const matched = await prisma.product.findMany({
+      where: {
+        partNumber: { in: targetList },
+        duplicateOfId: null,
+        catalogState: 'active',
+      },
+      select: PRODUCT_SELECT,
     });
 
-    const minId = idRange._min.id;
-    const maxId = idRange._max.id;
-    if (!minId || !maxId) return [];
-
-    const rand = seededRandom(hashSeed(`homepage-products:${rotationKey}`));
-    const products = [];
-    const seen = new Set();
-    const maxAttempts = DAILY_ROTATION_SIZE * 8;
-
-    for (let attempt = 0; products.length < DAILY_ROTATION_SIZE && attempt < maxAttempts; attempt++) {
-      const candidateId = minId + Math.floor(rand() * (maxId - minId + 1));
-      const notIn = Array.from(seen);
-      const product = await prisma.product.findFirst({
-        where: {
-          ...where,
-          id: { gte: candidateId },
-          ...(notIn.length ? { partNumber: { notIn } } : {}),
-        },
-        select: PRODUCT_SELECT,
-        orderBy: { id: 'asc' },
-      }) || await prisma.product.findFirst({
-        where: {
-          ...where,
-          id: { lte: candidateId },
-          ...(notIn.length ? { partNumber: { notIn } } : {}),
-        },
-        select: PRODUCT_SELECT,
-        orderBy: { id: 'desc' },
-      });
-
-      if (product && !seen.has(product.partNumber)) {
-        seen.add(product.partNumber);
-        products.push(product);
-      }
+    // Preserve configured order and deduplicate by partNumber
+    const byPn = new Map();
+    for (const row of matched) {
+      if (!byPn.has(row.partNumber)) byPn.set(row.partNumber, row);
+    }
+    const ordered = [];
+    for (const pn of targetList) {
+      const hit = byPn.get(pn);
+      if (hit) ordered.push(hit);
+      if (ordered.length >= DAILY_ROTATION_SIZE) break;
     }
 
-    if (products.length < DAILY_ROTATION_SIZE) {
+    if (ordered.length < DAILY_ROTATION_SIZE) {
+      const seen = new Set(ordered.map(p => p.partNumber));
       const fallback = await prisma.product.findMany({
         where: {
-          ...where,
+          duplicateOfId: null,
+          catalogState: 'active',
+          category: { slug: { in: TIER1_CATEGORY_SLUGS } },
+          manufacturer: { in: FEATURED_OEM_ALLOWLIST },
           ...(seen.size ? { partNumber: { notIn: Array.from(seen) } } : {}),
         },
         select: PRODUCT_SELECT,
-        orderBy: { stock: 'desc' },
-        take: DAILY_ROTATION_SIZE - products.length,
+        orderBy: [{ qualityScore: 'desc' }, { partNumber: 'asc' }],
+        take: DAILY_ROTATION_SIZE - ordered.length,
       });
-      products.push(...fallback);
+      ordered.push(...fallback);
     }
 
-    if (products.length === 0) {
-      return prisma.product.findMany({
-        where: {
-          ...buildProgrammableLogicWhere(),
-          duplicateOfId: null, catalogState: 'active', indexable: true,
-          stock: { gt: 0 },
-          status: { notIn: ['obsolete', 'eol', 'nrnd'] },
-          manufacturer: { notIn: Array.from(DISTRIBUTOR_BRANDS) },
-        },
-        select: PRODUCT_SELECT,
-        orderBy: [{ stock: 'desc' }, { qualityScore: 'desc' }, { partNumber: 'asc' }],
-        take: DAILY_ROTATION_SIZE,
-      });
-    }
-
-    return products;
+    return ordered;
   },
-  ['homepage-daily-rotating-products-v3'],
-  { revalidate: 86400, tags: ['homepage', 'homepage-products'] }
+  ['homepage-featured-products-v1'],
+  { revalidate: 3600, tags: ['homepage', 'homepage-products'] }
 );
 
 // Fetch dynamic data from database (cached for 5 minutes)
 const getHomeData = unstable_cache(
   async () => {
     try {
-      const rotationKey = getDailyRotationKey();
-      const [allCategories, popularProducts, rawManufacturers, stats] = await Promise.all([
-        // All categories with direct product counts (for recursive summing)
-        prisma.category.findMany({
-          select: {
-            id: true, name: true, slug: true, icon: true,
-            parentId: true, sortOrder: true,
-            _count: { select: { products: { where: { duplicateOfId: null, catalogState: 'active' } } } },
-          },
-        }),
-        // Daily rotating products: deterministic random sample per UTC day.
-        getDailyRotatingProducts(rotationKey),
-        // Homepage equity goes to real OEM brands with indexable products — never
-        // distributor/reseller hubs (which are noindex).
+      const [siteStats, popularProducts, rawManufacturers] = await Promise.all([
+        getSiteStats(),
+        getFeaturedProducts(),
+        // Homepage equity goes to real OEM brands with active products
         prisma.$queryRawUnsafe(`
           SELECT m.name, m.slug
           FROM "Manufacturer" m
           INNER JOIN (
-            SELECT "manufacturer", COUNT(*) FILTER (WHERE "indexable" = true)::int AS idx_cnt
+            SELECT "manufacturer", COUNT(*)::int AS cnt
             FROM "Product"
             WHERE "duplicateOfId" IS NULL AND "catalogState" = 'active'
             GROUP BY "manufacturer"
           ) p ON p."manufacturer" = m.name
-          WHERE p.idx_cnt > 0
-          ORDER BY p.idx_cnt DESC
+          WHERE p.cnt > 0
+          ORDER BY p.cnt DESC
           LIMIT 40
         `),
-        Promise.all([
-          prisma.product.count({ where: { duplicateOfId: null, catalogState: 'active' } }),
-          prisma.$queryRawUnsafe(`
-            SELECT m.name
-            FROM "Manufacturer" m
-            INNER JOIN (
-              SELECT DISTINCT "manufacturer" FROM "Product"
-              WHERE "duplicateOfId" IS NULL AND "catalogState" = 'active' AND "indexable" = true
-            ) p ON p."manufacturer" = m.name
-          `),
-        ]),
       ]);
       const manufacturers = rawManufacturers.filter(m => !isDistributorBrand(m.name)).slice(0, 24);
-      const totalManufacturersCount = (stats[1] || []).filter(m => !isDistributorBrand(m.name)).length;
-
-      // Build recursive product count for L1 categories
-      // L1 sums L2 children and their L3 direct product counts.
-      const byParent = new Map();
-      for (const cat of allCategories) {
-        const pid = cat.parentId || '__root__';
-        if (!byParent.has(pid)) byParent.set(pid, []);
-        byParent.get(pid).push(cat);
-      }
-
-      const catById = new Map(allCategories.map(c => [c.id, c]));
-      function sumProducts(catId) {
-        const cat = catById.get(catId);
-        let total = cat?._count?.products || 0;
-        const children = byParent.get(catId) || [];
-        for (const child of children) {
-          total += sumProducts(child.id);
-        }
-        return total;
-      }
-
-      const rootCategories = (byParent.get('__root__') || [])
-        .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99))
-        .slice(0, 12)
-        .map(cat => ({
-          name: cat.name,
-          slug: cat.slug,
-          icon: cat.icon,
-          _count: { products: sumProducts(cat.id) },
-        }));
 
       return {
-        categories: rootCategories.length > 0 ? rootCategories : FALLBACK_CATEGORIES,
+        categories: siteStats.rootCategories,
         popularProducts: popularProducts.length > 0 ? popularProducts : null,
         manufacturers: manufacturers.length > 0 ? manufacturers : null,
-        totalProducts: stats[0] || 10000,
-        totalManufacturers: totalManufacturersCount || 500,
+        totalProducts: siteStats.totalProducts,
+        totalManufacturers: siteStats.totalManufacturers,
       };
     } catch (e) {
       console.error('Homepage data fetch error:', e.message);
@@ -263,13 +185,13 @@ const getHomeData = unstable_cache(
         categories: FALLBACK_CATEGORIES,
         popularProducts: null,
         manufacturers: null,
-        totalProducts: 10000,
-        totalManufacturers: 500,
+        totalProducts: 490000,
+        totalManufacturers: 275,
       };
     }
   },
-  ['homepage-data-v3'],
-  { revalidate: 300, tags: ['homepage'] }
+  ['homepage-data-v4'],
+  { revalidate: 300, tags: ['homepage', 'site-stats'] }
 );
 
 
@@ -294,7 +216,7 @@ export default async function HomePage() {
             <div className="b2b-hero-copy">
               <div className="eyebrow">FPGA/CPLD sourcing specialist</div>
             <h1 className="animate-fade-in">
-              Source <span className="highlight">legacy FPGA & CPLD parts</span> with verified RFQ support
+              Independent <span className="highlight">FPGA distributor and supplier</span> for obsolete and legacy parts
             </h1>
             <p className="animate-fade-in animate-fade-in-delay-1">
               Search {formatCount(totalProducts)} part numbers with deep programmable logic coverage across Xilinx, Altera, Intel, Lattice, Actel, and Microchip. Verify stock, date code, package, lead time, MOQ, and alternates before purchase.

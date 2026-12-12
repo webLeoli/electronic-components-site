@@ -1,0 +1,4 @@
+interface:
+  display_name: "外链自动化"
+  short_description: "多网站目录提交、注册填表、断点续跑、人工验证队列和公开外链核实"
+  default_prompt: "使用 $backlink-automation，为我指定的网站筛选相关渠道，按已有授权自动提交并记录真实结果。"

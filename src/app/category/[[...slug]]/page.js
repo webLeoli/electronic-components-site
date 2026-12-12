@@ -59,7 +59,7 @@ async function fetchCategoryTreeRaw(categorySlug) {
       SELECT "categoryId", COUNT(*)::int AS cnt
       FROM "Product"
       WHERE "categoryId" IN (SELECT id FROM cat_tree)
-        AND "duplicateOfId" IS NULL AND "catalogState" = 'active' AND "indexable" = true
+        AND "duplicateOfId" IS NULL AND "catalogState" = 'active'
       GROUP BY "categoryId"
     ) p ON p."categoryId" = t.id
     ORDER BY t.depth, t."sortOrder" NULLS LAST, t.name
@@ -95,7 +95,7 @@ async function fetchCategoryTreeRaw(categorySlug) {
 
   root._count = {
     products: await prisma.product.count({
-      where: { categoryId: root.id, duplicateOfId: null, catalogState: 'active', indexable: true },
+      where: { categoryId: root.id, duplicateOfId: null, catalogState: 'active' },
     }),
   };
   root.children = attachChildrenOf(root.id);
@@ -116,7 +116,7 @@ async function fetchCategoryTreeRaw(categorySlug) {
 // bulk data change, or the page serves the previous import's numbers for an hour.
 const fetchCategoryCached = (categorySlug) => unstable_cache(
   () => fetchCategoryTreeRaw(categorySlug),
-  ['category-tree-v5', categorySlug],
+  ['category-tree-v6', categorySlug],
   { revalidate: 3600, tags: ['category-tree', `category-tree:${categorySlug}`] },
 )();
 
@@ -130,6 +130,27 @@ const getProductCountCached = (key, where) => unstable_cache(
   () => prisma.product.count({ where }),
   ['category-product-count-v2', key],
   { revalidate: 3600, tags: ['category-product-count', `category-product-count:${key}`] },
+)();
+
+const getCategoryStatusCountsCached = (key, categoryIds) => unstable_cache(
+  async () => {
+    const rows = await prisma.product.groupBy({
+      by: ['status'],
+      where: {
+        categoryId: categoryIds.length === 1 ? categoryIds[0] : { in: categoryIds },
+        duplicateOfId: null,
+        catalogState: 'active',
+      },
+      _count: { _all: true },
+    });
+    const counts = {};
+    for (const r of rows) {
+      if (r.status) counts[r.status] = r._count._all;
+    }
+    return counts;
+  },
+  ['category-status-counts-v1', key],
+  { revalidate: 3600, tags: ['category-product-count', `category-status-counts:${key}`] },
 )();
 
 export async function generateMetadata({ params, searchParams }) {
@@ -196,8 +217,8 @@ export async function generateMetadata({ params, searchParams }) {
     }
     const categoryFilter = categoryIds.length === 1 ? categoryIds[0] : { in: categoryIds };
     const totalProducts = await getProductCountCached(
-      JSON.stringify({ ids: categoryIds.slice().sort(), status: null, mount: null, indexable: true }),
-      { categoryId: categoryFilter, duplicateOfId: null, catalogState: 'active', indexable: true },
+      JSON.stringify({ ids: categoryIds.slice().sort(), status: null, mount: null }),
+      { categoryId: categoryFilter, duplicateOfId: null, catalogState: 'active' },
     );
     const totalPages = Math.ceil(totalProducts / ITEMS_PER_PAGE);
     if (page > 1 && page > totalPages) {
@@ -351,7 +372,7 @@ export default async function CategoryPage({ params, searchParams }) {
   // — without it the listing shows "74AHC132D,112" and "74AHC132D112" as two
   // products, and the second one's link immediately 301s back to the first.
   const categoryFilter = categoryIds.length === 1 ? categoryIds[0] : { in: categoryIds };
-  const productWhere = { categoryId: categoryFilter, duplicateOfId: null, catalogState: 'active', indexable: true };
+  const productWhere = { categoryId: categoryFilter, duplicateOfId: null, catalogState: 'active' };
   if (statusFilter && isKnownStatus(statusFilter)) {
     productWhere.status = statusFilter;
   }
@@ -367,7 +388,13 @@ export default async function CategoryPage({ params, searchParams }) {
     status: statusFilter || null,
     mount:  mountFilter  || null,
   });
-  const totalProducts = await getProductCountCached(countCacheKey, productWhere);
+  const [totalProducts, statusCounts] = await Promise.all([
+    getProductCountCached(countCacheKey, productWhere),
+    category.id !== 0
+      ? getCategoryStatusCountsCached(JSON.stringify(categoryIds.slice().sort()), categoryIds)
+      : Promise.resolve({}),
+  ]);
+  const visibleStatusKeys = STATUS_KEYS.filter(s => (statusCounts[s] || 0) > 0 || statusFilter === s);
 
   // Validate against the actual count before requesting any deep offset
   const totalPages = Math.ceil(totalProducts / ITEMS_PER_PAGE);
@@ -511,11 +538,12 @@ export default async function CategoryPage({ params, searchParams }) {
             </div>
           )}
 
-          {/* Quick Filters — preserve sort/order when applying filters */}
+          {/* Quick Filters — preserve sort/order when applying filters; hide 0-count options (B5) */}
+          {visibleStatusKeys.length > 0 && (
           <div className="filter-section">
             <h3 className="filter-title">Lifecycle Status</h3>
             <div className="filter-list">
-              {STATUS_KEYS.map(s => {
+              {visibleStatusKeys.map(s => {
                 const params = new URLSearchParams({ status: s });
                 if (mountFilter) params.set('mount', mountFilter);
                 if (sort !== DEFAULT_SORT) params.set('sort', sort);
@@ -529,6 +557,7 @@ export default async function CategoryPage({ params, searchParams }) {
               })}
             </div>
           </div>
+          )}
 
           <div className="filter-section">
             <h3 className="filter-title">Mount Type</h3>

@@ -4,6 +4,7 @@ import prisma from '@/lib/db';
 import { requireAuth, requireEditor } from '@/lib/admin-auth';
 import { computeQualityScore } from '@/lib/quality-score';
 import { shouldProductBeIndexable } from '@/lib/indexing-policy';
+import { computeIndexTier } from '@/lib/index-tier';
 import { manufacturerSlug, standardizeName } from '@/lib/manufacturer-map';
 import { revalidateProduct, revalidateManufacturer } from '@/lib/revalidate';
 import { clearProductMemoryCache } from '@/lib/product-memory-cache';
@@ -101,7 +102,7 @@ export async function POST(request) {
     const indexable = await shouldProductBeIndexable({ ...product, qualityScore: qResult.score });
     const scored = await prisma.product.update({
       where: { id: product.id },
-      data: { qualityScore: qResult.score, indexable },
+      data: { qualityScore: qResult.score, indexable, indexTier: computeIndexTier(product) },
     });
 
     revalidateProduct(scored.partNumber, scored.manufacturer);
@@ -190,7 +191,7 @@ export async function PUT(request) {
       : await shouldProductBeIndexable({ ...product, qualityScore: qResult.score });
     const scored = await prisma.product.update({
       where: { id: product.id },
-      data: { qualityScore: qResult.score, indexable },
+      data: { qualityScore: qResult.score, indexable, indexTier: computeIndexTier(product) },
     });
 
     // Auto-sync: ensure manufacturer exists in Manufacturer table

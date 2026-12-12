@@ -1,7 +1,9 @@
 import { decodePartNumber } from './fpga-part-decode.js';
 import { extractHighlightSpecs } from './spec-normalizer.js';
+import { resolveProductIndexTier } from './index-tier.js';
+import { getStatusInfo } from './product-status.js';
 
-const MAX_TITLE_BASE_LEN = 51; // Leaves room for root layout's " | FPGACenter" (<= 64 chars total)
+const MAX_FULL_TITLE_LEN = 65; // Total including " | FPGACenter" (13 chars) -> base <= 52 chars
 const MAX_META_DESC_LEN = 160;
 
 /**
@@ -20,84 +22,165 @@ export function getVerifiedPartDecode(product) {
   return decoded;
 }
 
-function compactDecodedSummary(decoded) {
-  if (!decoded) return '';
-  const pkg = decoded.segments.find(s => s.label === 'Package')?.part;
-  const speed = decoded.segments.find(s => s.label === 'Speed grade' || s.label === 'Speed')?.part;
-  const tempSeg = decoded.segments.find(s => s.label === 'Temperature grade');
-  const tempWord = tempSeg?.meaning?.split(/\s+/)[0]; // e.g. Commercial / Industrial / Automotive
-  return [decoded.family, pkg, speed, tempWord].filter(Boolean).join(', ');
+const CATEGORY_TYPE_MAP = {
+  'fpgas': 'FPGA',
+  'cplds': 'CPLD',
+  'plds': 'PLD',
+  'fpga-config-proms': 'Config PROM',
+  'fpgas-with-mcu': 'FPGA',
+  'soc': 'SoC',
+  'microcontrollers': 'MCU',
+  'memory': 'Memory',
+};
+
+function resolveProductType(product, tier) {
+  const slug = String(product?.category?.slug || '').toLowerCase();
+  if (slug === 'soc' && tier === 1) return 'SoC FPGA';
+  if (CATEGORY_TYPE_MAP[slug]) return CATEGORY_TYPE_MAP[slug];
+
+  const rawName = String(product?.category?.name || '').trim();
+  if (!rawName) return tier === 1 ? 'FPGA' : 'IC';
+  if (/^FPGAs?$/i.test(rawName)) return 'FPGA';
+  if (/^CPLDs?$/i.test(rawName)) return 'CPLD';
+  if (/^PLDs?$/i.test(rawName)) return 'PLD';
+  return rawName
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanSeriesName(rawSeries, mfr, type) {
+  if (!rawSeries) return '';
+  let s = String(rawSeries).trim();
+  // Strip leading manufacturer name if already present
+  if (mfr) {
+    const mfrWords = mfr.split(/[\s/]+/).filter(Boolean);
+    for (const w of [mfr, ...mfrWords]) {
+      if (w.length >= 3) {
+        const re = new RegExp(`^${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+`, 'i');
+        s = s.replace(re, '');
+      }
+    }
+  }
+  // Strip trailing type word if already appended separately
+  if (type) {
+    const reEnd = new RegExp(`\\s+${type.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+    s = s.replace(reEnd, '');
+  }
+  return s.trim();
+}
+
+function cleanPackage(product, decoded) {
+  const raw = String(product?.packageType || '').trim();
+  if (raw && !/^[-—/]+$/.test(raw)) {
+    // Prefer concise package code before parenthetical details if very long
+    const short = raw.replace(/\s*\([^)]*\)/g, '').trim();
+    return short.length <= 24 ? short : raw.slice(0, 24).trim();
+  }
+  const decodedPkg = decoded?.segments?.find(s => s.label === 'Package')?.part;
+  return decodedPkg ? String(decodedPkg).trim() : '';
+}
+
+function extractTemperatureGrade(product, decoded) {
+  const tempSeg = decoded?.segments?.find(s => /temperature/i.test(s.label || ''));
+  if (tempSeg?.meaning) {
+    return tempSeg.meaning.split(/\s*[(,]/)[0].trim();
+  }
+  if (product?.specs) {
+    try {
+      const parsed = typeof product.specs === 'object' ? product.specs : JSON.parse(product.specs);
+      for (const [k, v] of Object.entries(parsed || {})) {
+        if (/operating\s*temp|temperature/i.test(k) && v && String(v).trim() !== '-') {
+          return String(v).trim();
+        }
+      }
+    } catch {}
+  }
+  return '';
 }
 
 /**
- * Build clean, high-CTR title and meta description without trailing-space
- * punctuation bugs or unverified stock/pricing claims.
+ * Unified single template for product page <title> (C2) and <meta description> (C3).
+ *
+ * Title template (root layout appends " | FPGACenter"):
+ *   Tier 1:   {MPN} - {Manufacturer} {Series} {Type}, {Package} | FPGACenter
+ *   Tier 2/3: {MPN} - {Manufacturer} {Type}, {Package} | FPGACenter
+ *   If total length > 65 chars, drop Package first, then Series.
+ *   Never include "Datasheet" unless a real datasheet link exists on the page.
+ *
+ * Meta description template:
+ *   {MPN}: {Manufacturer} {Series} {Type}, {Spec1}, {Spec2}, {Package}, {Temp}.
+ *   Lifecycle: {Status}. Request a quote with lot and date-code verification.
  */
 export function buildProductSeoCopy(product, siteName = 'FPGACenter') {
-  const mfr = product.manufacturer || 'Electronic Component';
-  const categoryName = product.category?.name || '';
+  const pn = String(product?.partNumber || '').trim();
+  const mfr = String(product?.manufacturer || 'Electronic Component').trim();
   const decoded = getVerifiedPartDecode(product);
+  const tier = resolveProductIndexTier(product);
+  const isTier1 = tier === 1 || Boolean(decoded?.family);
+  const type = resolveProductType(product, isTier1 ? 1 : tier);
+  const rawSeries = decoded?.family || product?.catalogFamily || '';
+  const series = cleanSeriesName(rawSeries, mfr, type);
+  const pkg = cleanPackage(product, decoded);
 
-  const pn = product.partNumber;
-  const titleCandidates = decoded?.family
+  const suffixLen = ` | ${siteName}`.length;
+  const maxBaseLen = MAX_FULL_TITLE_LEN - suffixLen;
+
+  // Build ordered title candidates: full -> without package -> without series -> MPN - Mfr -> MPN
+  const subjectWithSeries = [mfr, series, type].filter(Boolean).join(' ');
+  const subjectNoSeries = [mfr, type].filter(Boolean).join(' ');
+
+  const candidates = isTier1
     ? [
-        `${pn} ${decoded.family} — Datasheet & Specs`,
-        `${pn} (${decoded.family}) — Specs & Pinout`,
-        `${pn} ${mfr} — Datasheet & Specs`,
-        `${pn} — Datasheet & Specs`,
+        pkg ? `${pn} - ${subjectWithSeries}, ${pkg}` : `${pn} - ${subjectWithSeries}`,
+        `${pn} - ${subjectWithSeries}`,
+        `${pn} - ${subjectNoSeries}`,
+        `${pn} - ${mfr}`,
         pn,
       ]
     : [
-        `${pn} ${mfr} — Datasheet, Specs & Quote`,
-        `${pn} (${mfr}) — Specs & Sourcing`,
-        `${pn} — Datasheet, Specs & Sourcing`,
-        `${pn} — Specs & Sourcing`,
-        `${pn} (${mfr})`,
+        pkg ? `${pn} - ${subjectNoSeries}, ${pkg}` : `${pn} - ${subjectNoSeries}`,
+        `${pn} - ${subjectNoSeries}`,
         `${pn} - ${mfr}`,
         pn,
       ];
-  const defaultTitle = titleCandidates.find(c => c.length <= MAX_TITLE_BASE_LEN) || pn;
 
-  const isConstrained = ['obsolete', 'eol', 'nrnd', 'lastbuy'].includes(product.status);
-  const tail = isConstrained
-    ? `Obsolete/EOL sourcing with lot & date-code verification at ${siteName}.`
-    : `Request a quote with lot & date-code verification at ${siteName}.`;
+  const title = candidates.find(c => c.length <= maxBaseLen) || pn;
 
-  let lead;
-  if (decoded) {
-    const summary = compactDecodedSummary(decoded);
-    lead = `${product.partNumber} (${summary}) by ${mfr}.`;
-  } else {
-    const leadParts = [`${product.partNumber} by ${mfr}`];
-    if (categoryName) leadParts.push(`(${categoryName})`);
-    if (product.packageType) leadParts.push(`in ${product.packageType} package`);
-    if (product.specs && !['invalid', 'partial'].includes(product.pnSyntax)) {
-      const quickSpecs = extractHighlightSpecs(product.specs, 2)
-        .filter(([, val]) => val.length <= 28)
-        .map(([k, v]) => `${k}: ${v}`);
-      if (quickSpecs.length > 0) {
-        const withSpecs = `${leadParts.join(' ')} (${quickSpecs.join(', ')}). ${tail}`;
-        if (withSpecs.length <= MAX_META_DESC_LEN) {
-          leadParts.push(`(${quickSpecs.join(', ')})`);
-        }
-      }
-    }
-    lead = `${leadParts.join(' ')}.`;
+  // Build C3 meta description
+  const specPieces = [];
+  if (product?.specs && !['invalid', 'partial'].includes(product.pnSyntax)) {
+    const highlights = extractHighlightSpecs(product.specs, 2)
+      .filter(([, val]) => val && val.length <= 28 && !/in\s*stock|\$|usd/i.test(val))
+      .map(([k, v]) => `${v} ${k}`.length <= 30 ? `${k}: ${v}` : v);
+    specPieces.push(...highlights);
   }
+  const tempGrade = extractTemperatureGrade(product, decoded);
+  const statusLabel = getStatusInfo(product?.status, product)?.label || 'Verify via RFQ';
+  const tail = `Lifecycle: ${statusLabel}. Request a quote with lot and date-code verification.`;
 
-  let description = `${lead} ${tail}`;
+  const identity = isTier1 && series ? subjectWithSeries : subjectNoSeries;
+  const detailParts = [identity, ...specPieces, pkg, tempGrade].filter(Boolean);
+
+  // Progressively trim optional details so description stays <= 160 chars cleanly
+  let description = `${pn}: ${detailParts.join(', ')}. ${tail}`;
+  if (description.length > MAX_META_DESC_LEN && tempGrade) {
+    const withoutTemp = [identity, ...specPieces, pkg].filter(Boolean);
+    description = `${pn}: ${withoutTemp.join(', ')}. ${tail}`;
+  }
+  if (description.length > MAX_META_DESC_LEN && specPieces.length > 0) {
+    const withoutSpecs = [identity, pkg].filter(Boolean);
+    description = `${pn}: ${withoutSpecs.join(', ')}. ${tail}`;
+  }
   if (description.length > MAX_META_DESC_LEN) {
-    const shortTail = isConstrained
-      ? `Verified EOL sourcing & RFQ at ${siteName}.`
-      : `Request a quote at ${siteName}.`;
-    description = `${lead} ${shortTail}`;
+    description = `${pn}: ${identity}. ${tail}`;
   }
   if (description.length > MAX_META_DESC_LEN) {
     description = description.slice(0, MAX_META_DESC_LEN - 1).replace(/\s+\S*$/, '') + '.';
   }
 
   return {
-    title: defaultTitle,
+    title,
     description,
     decoded,
   };

@@ -1,0 +1,19 @@
+{
+  "platform_domain": "directory.example",
+  "submission_url": "https://directory.example/submit",
+  "observed_at": "",
+  "browser_backend": "",
+  "account_alias": "",
+  "form_purpose": "business-listing",
+  "fields": [
+    {"observed_label": "Company name", "profile_field": "name", "required": true, "max_length": null, "locator": null}
+  ],
+  "uploads": [],
+  "required_agreements": [],
+  "free_plan_observed": null,
+  "final_action": {"observed_label": "", "locator": null},
+  "success_evidence": {"receipt_text": "", "listing_url_pattern": ""},
+  "failure_evidence": [],
+  "manual_steps": [],
+  "last_verified_evidence": ""
+}

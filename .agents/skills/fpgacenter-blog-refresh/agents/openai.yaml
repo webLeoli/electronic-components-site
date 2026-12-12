@@ -1,0 +1,4 @@
+interface:
+  display_name: "FPGACenter 博文更新"
+  short_description: "审核 FPGA 技术采购旧文，核对原厂证据，交付英文改稿、技术配图与 SEO 复盘方案"
+  default_prompt: "使用 $fpgacenter-blog-refresh 审核 FPGACenter 的博文，核对原厂依据，交付需要修改的英文段落、随稿配图与 CMS 字段，先不发布。"

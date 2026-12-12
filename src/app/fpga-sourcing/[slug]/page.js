@@ -149,9 +149,9 @@ export default async function FpgaSeriesPage({ params }) {
             </div>
           </div>
           <aside className="series-detail-card">
-            <div><strong>{formatInt(total)}</strong><span>matching part numbers</span></div>
+            {total > 0 && <div><strong>{formatInt(total)}</strong><span>matching part numbers</span></div>}
             <div><strong>RFQ</strong><span>availability on request</span></div>
-            <div><strong>{formatInt(constrained)}</strong><span>EOL/obsolete/NRND</span></div>
+            {constrained > 0 && <div><strong>{formatInt(constrained)}</strong><span>EOL/obsolete/NRND</span></div>}
             <Link href={`/rfq?category=${encodeURIComponent(series.shortTitle)}`} rel="nofollow" className="btn btn-primary">Request {series.shortTitle} Quote</Link>
           </aside>
         </section>

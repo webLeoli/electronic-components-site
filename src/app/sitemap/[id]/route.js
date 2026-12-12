@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 // cache as ISO strings, which formatDate() below already handles.
 const getCachedSitemapPayload = unstable_cache(
   async (id) => packSitemapEntries(await getSitemapEntries(id)),
-  ['sitemap-entries-gzip-v5'],
+  ['sitemap-entries-gzip-v6'],
   { revalidate: 21600, tags: ['sitemap'] }
 );
 
@@ -53,9 +53,7 @@ export async function GET(_request, { params }) {
   }
 
   if (entries.length === 0 && !isBlog) {
-    if (/^products-\d+(?:\.xml)?$/i.test(id)) {
-      return Response.redirect(`${SITE_URL}/sitemap.xml`, 301);
-    }
+    // Retired products-*.xml shards (A5) and unknown shards return 404.
     return new Response(
       `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>\n`,
       {

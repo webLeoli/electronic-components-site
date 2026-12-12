@@ -15,12 +15,12 @@ import { safeCatalogDescription, formatListingDescription } from '@/lib/catalog-
 // advertise "over 1 million components" against a 720K-row catalogue.
 export const metadata = {
   title: 'Search Electronic Components',
-  description: 'Search our catalogue of 720K+ electronic components by part number, manufacturer, or keyword.',
+  description: 'Search our catalogue of obsolete FPGAs, CPLDs, and electronic components by part number, manufacturer, or keyword.',
   robots: { index: false, follow: true },
   alternates: { canonical: `${SITE_URL}/search` },
   openGraph: {
     title: `Search Electronic Components | ${SITE_NAME}`,
-    description: 'Search 720K+ electronic components by part number, manufacturer, or keyword.',
+    description: 'Search obsolete FPGAs, CPLDs, and electronic components by part number, manufacturer, or keyword.',
     url: `${SITE_URL}/search`,
     siteName: SITE_NAME,
     type: 'website',
@@ -29,7 +29,7 @@ export const metadata = {
   twitter: {
     card: 'summary_large_image',
     title: `Search Electronic Components | ${SITE_NAME}`,
-    description: 'Search 720K+ electronic components by part number, manufacturer, or keyword.',
+    description: 'Search obsolete FPGAs, CPLDs, and electronic components by part number, manufacturer, or keyword.',
     images: [`${SITE_URL}/og-image.png`],
   },
 };

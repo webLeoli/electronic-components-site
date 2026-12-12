@@ -265,7 +265,7 @@ export function getProductDisplayImage(product) {
 }
 
 export function generateRepresentativeImageAlt(product, image) {
-  const identity = [product?.partNumber, product?.manufacturer].filter(Boolean).join(' ');
-  const label = image?.label || 'representative electronic component package';
-  return `${identity || 'Electronic component'} - ${label}`;
+  const pkg = String(product?.packageType || '').trim();
+  const baseLabel = pkg || String(image?.label || 'electronic component').replace(/\s+package$/i, '').trim();
+  return `${baseLabel} package illustration`;
 }

@@ -175,7 +175,7 @@ export async function generateMetadata({ params, searchParams }) {
       images: [`${SITE_URL}/og-image.png`],
     },
     alternates: { canonical: canonicalUrl },
-    ...(totalProducts === 0 || indexableCount === 0 || isDistributor || page > 1 ? { robots: { index: false, follow: true } } : {}),
+    ...(totalProducts === 0 || isDistributor || page > 1 ? { robots: { index: false, follow: true } } : {}),
   };
 }
 

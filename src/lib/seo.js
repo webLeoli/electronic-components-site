@@ -11,16 +11,10 @@ import { normalizeSpecEntries } from './spec-normalizer.js';
 
 const SITE_NAME = 'FPGACenter';
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL || 'https://fpgacenter.com';
-// Brand positioning (2026-05-17): obsolete & hard-to-find sourcing is the
-// primary business; FPGA/CPLD depth (24K+ FPGAs, 4.6K+ CPLDs) is the named
-// specialty and matches the domain. This string is reused by every page that
-// lacks a more specific description, so it must stand alone as a one-line
-// pitch.
-// Aim for ≤160 chars so Google doesn't truncate. The current copy is 155.
-const SITE_DESC = 'Sourcing for hard-to-find and obsolete electronic components — 720K+ part numbers including 24K+ FPGAs and CPLDs. No MOQ, IDEA-1010 inspected, global shipping.';
-// Short tagline used in <title> tags (must keep `${SITE_NAME} — ${SITE_TAGLINE}`
-// under ~60 chars so Google doesn't truncate the brand keyword).
-const SITE_TAGLINE = 'Obsolete & FPGA Component Sourcing';
+// Brand positioning: independent FPGA/CPLD distributor for obsolete & legacy parts.
+// Reused as homepage meta description and Organization JSON-LD description (C1).
+const SITE_DESC = 'FPGACenter is an independent FPGA and CPLD distributor. We supply obsolete, end-of-life and hard-to-find Xilinx, Altera, Lattice and Microchip parts, with lot and date-code verification on every RFQ.';
+const SITE_TAGLINE = 'Independent FPGA Distributor for Obsolete & Legacy Parts';
 // Longer brand-positioning line for hero subtitles and OG descriptions where
 // truncation isn't a concern.
 const SITE_PITCH = 'Hard-to-find and obsolete electronic components, with deep FPGA, CPLD & IC catalogue coverage';
@@ -104,15 +98,12 @@ export function generateProductMeta(product) {
   product = rfqProduct(product);
   const mfr = product.manufacturer || 'Electronic Component';
 
-  // Root layout appends " | FPGACenter". Do not add "Buy Online" — most of the
-  // catalogue is RFQ, and Google rewrites titles that don't match the page.
-  const curatedSeo = getCoreProductSeo(product);
-  const pilot = product.catalogContent?.state === 'approved' ? product.catalogContent : null;
+  // Unified single template for all product pages (C2 & C3).
+  // Root layout appends " | FPGACenter".
   const generatedCopy = buildProductSeoCopy(product, SITE_NAME);
-  const title = pilot?.title ? { absolute: pilot.title } : curatedSeo?.title || generatedCopy.title;
-  const ogTitle = `${product.partNumber} - ${mfr}`;
-
-  const description = pilot?.meta || curatedSeo?.description || generatedCopy.description;
+  const title = generatedCopy.title;
+  const ogTitle = `${title} | ${SITE_NAME}`;
+  const description = generatedCopy.description;
   const productUrl = `${SITE_URL}${productPath(product.partNumber, product.manufacturer)}`;
 
   const meta = {

@@ -32,12 +32,15 @@ export function formatInt(value) {
   return Math.round(n).toLocaleString(PUBLIC_LOCALE);
 }
 
-// "1234" -> "1K+", "719342" -> "719K+", "1200000" -> "1.2M+"
+// Unified conservative rounding (B1):
+// "275" -> "275", "23624" -> "23K+", "491234" -> "490K+", "1250000" -> "1.2M+"
 export function formatCount(value) {
-  if (!value) return '0';
-  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M+`;
-  if (value >= 1000) return `${Math.round(value / 1000).toLocaleString(PUBLIC_LOCALE)}K+`;
-  return formatInt(value);
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return '0';
+  if (n >= 1000000) return `${(Math.floor(n / 100000) / 10).toFixed(1)}M+`;
+  if (n >= 100000) return `${Math.floor(n / 10000) * 10}K+`;
+  if (n >= 1000) return `${Math.floor(n / 1000).toLocaleString(PUBLIC_LOCALE)}K+`;
+  return formatInt(n);
 }
 
 export function escapeHtml(str) {

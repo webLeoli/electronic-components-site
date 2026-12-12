@@ -45,29 +45,50 @@ export default function ProductImage({
       ? altText
       : (alt || generateRepresentativeImageAlt(product, displayImage));
 
+    const isGeneratedIllustration = displayImage.kind !== 'exact' && String(displayImage.src).includes('/package-images/generated/');
+    const showIllustrationCaption = isGeneratedIllustration && variant === 'default' && size >= 120;
+
     return (
-      <div
-        className={`product-image-wrapper ${displayImage.kind === 'exact' ? '' : 'product-image-representative'} ${className}`}
-        style={{
-          width: size, height: size,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          overflow: 'hidden', borderRadius: variant === 'thumbnail' ? '6px' : '12px',
-          background: displayImage.kind === 'exact' ? 'var(--color-bg-secondary)' : '#F7F9FC',
-          border: displayImage.kind === 'exact' ? undefined : '1px solid var(--color-border)',
-          ...style,
-        }}
+      <figure
+        className={`product-image-figure ${className}`}
+        style={{ margin: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', width: size, ...style }}
       >
-        <img
-          src={displayImage.src}
-          alt={imageAlt}
-          width={size}
-          height={size}
-          decoding="async"
-          style={{ objectFit: 'contain', maxWidth: '100%', maxHeight: '100%' }}
-          loading={priority ? 'eager' : 'lazy'}
-          {...(priority ? { fetchPriority: 'high' } : {})}
-        />
-      </div>
+        <div
+          className={`product-image-wrapper ${displayImage.kind === 'exact' ? '' : 'product-image-representative'}`}
+          style={{
+            width: size, height: size,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            overflow: 'hidden', borderRadius: variant === 'thumbnail' ? '6px' : '12px',
+            background: displayImage.kind === 'exact' ? 'var(--color-bg-secondary)' : '#F7F9FC',
+            border: displayImage.kind === 'exact' ? undefined : '1px solid var(--color-border)',
+          }}
+        >
+          <img
+            src={displayImage.src}
+            alt={imageAlt}
+            width={size}
+            height={size}
+            decoding="async"
+            style={{ objectFit: 'contain', maxWidth: '100%', maxHeight: '100%' }}
+            loading={priority ? 'eager' : 'lazy'}
+            {...(priority ? { fetchPriority: 'high' } : {})}
+          />
+        </div>
+        {showIllustrationCaption && (
+          <figcaption
+            className="product-image-caption"
+            style={{
+              marginTop: '6px',
+              fontSize: '11px',
+              lineHeight: 1.35,
+              color: 'var(--color-text-muted)',
+              textAlign: 'center',
+            }}
+          >
+            Package illustration, not a photo of the actual part
+          </figcaption>
+        )}
+      </figure>
     );
   }
 

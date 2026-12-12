@@ -13,6 +13,9 @@ import { getCoreProductSeo, CORE_PRODUCT_SEO_PARTS } from '../src/data/core-prod
 import { buildProgrammableLogicWhere } from '../src/lib/fpga-series-data.js';
 import { decodePartNumber, extractFpgaBasePart, basePartSlug } from '../src/lib/fpga-part-decode.js';
 import { getAllBaseDevices, getBaseDeviceBySlug, getBaseDeviceForPart, getBaseDevicesBySeries, getSiblingBaseDevices } from '../src/lib/fpga-base-devices.js';
+import { computeIndexTier, isProductTierIndexable, hasFpgaArchitecture } from '../src/lib/index-tier.js';
+import { generateRepresentativeImageAlt } from '../src/lib/product-image-resolver.js';
+import { formatCount } from '../src/lib/text.js';
 import { honestHtml } from './catalog-http-checks.mjs';
 
 test('product SEO copy eliminates stray punctuation spaces and enriches verified FPGA parts', () => {
@@ -21,13 +24,14 @@ test('product SEO copy eliminates stray punctuation spaces and enriches verified
     manufacturer: 'Xilinx',
     packageType: 'CSBGA-236',
     status: 'active',
-    category: { name: 'FPGAs' },
+    category: { name: 'FPGAs', slug: 'fpgas' },
   });
   assert.ok(!fpga.description.includes(' .'), `Unexpected space before period: ${fpga.description}`);
   assert.ok(fpga.description.length <= 160, `Meta description exceeds 160 chars: ${fpga.description.length}`);
   assert.match(fpga.title, /Artix-7/);
   assert.match(fpga.description, /Artix-7/);
-  assert.match(fpga.description, /CPG236/);
+  assert.match(fpga.description, /Request a quote with lot and date-code verification\./);
+  assert.ok(!/Datasheet/i.test(fpga.title), 'Title must not claim Datasheet without a verified datasheet link');
   honestHtml(fpga.description, '/product/xilinx/XC7A35T-1CPG236C');
 
   const genericEol = buildProductSeoCopy({
@@ -35,12 +39,12 @@ test('product SEO copy eliminates stray punctuation spaces and enriches verified
     manufacturer: 'Texas Instruments',
     packageType: 'CFP-16',
     status: 'obsolete',
-    category: { name: 'Line Drivers' },
+    category: { name: 'Line Drivers', slug: 'line-drivers' },
   });
   assert.ok(!genericEol.description.includes(' .'), `Unexpected space before period: ${genericEol.description}`);
   assert.ok(genericEol.description.length <= 160);
-  assert.match(genericEol.description, /in CFP-16 package\./);
-  assert.match(genericEol.description, /Obsolete\/EOL sourcing/);
+  assert.match(genericEol.description, /CFP-16/);
+  assert.match(genericEol.description, /Lifecycle: Obsolete\./);
   honestHtml(genericEol.description, '/product/texas-instruments/AM26LS31MFKB');
 });
 
@@ -318,9 +322,10 @@ test('Round 3 SEO fixes: spec normalizer, listing descriptions, syntax gate, sit
   assert.ok(getContextualGuides({ categorySlug: 'linear-regulators-ldo' }).some(g => g.slug === 'ldo-cross-reference-guide'));
   assert.ok(getContextualGuides({ categorySlug: 'capacitors' }).some(g => g.slug === 'understanding-mlcc-capacitors-guide'));
 
-  // 5. sitemapEligible, OpenResty guard, metadata keywords & distributor exclusions
+  // 5. Tier 1 sitemap predicate, OpenResty guard, metadata keywords & distributor exclusions
   const sitemapData = read('src/lib/sitemap-data.js');
-  assert.match(sitemapData, /sitemapEligible/);
+  assert.match(sitemapData, /TIER1_SQL_PREDICATE/);
+  assert.match(sitemapData, /products-fpga-/);
 
   const guardConf = read('ops/openresty/00-fpgacenter-guard.conf');
   assert.match(guardConf, /\^\/manufacturer\/\.\*/);
@@ -445,33 +450,35 @@ test('Round 5 SEO fixes: ISR restore, .php 301/410 handling, _rsc crawl/index gu
   assert.match(decoderPage, /slug:\s*'xc7a35t'/);
   assert.match(decoderPage, /slug:\s*'10m08sc'/);
 
-  // 6. /fpga-sourcing metadata targets obsolete/legacy FPGA queries
+  // 6. /fpga-sourcing metadata targets obsolete/legacy FPGA queries (C4)
   const fpgaSourcingPage = read('src/app/fpga-sourcing/page.js');
-  assert.match(fpgaSourcingPage, /Obsolete & Legacy FPGA and CPLD Sourcing/);
+  assert.match(fpgaSourcingPage, /Obsolete & Legacy FPGA Sourcing & Supplier/);
 });
 
 test('Round 6 practitioner SEO fixes: search-intent titles, WebPage/Table JSON-LD, sitemap priority, pagination noindex, Header flow, FPGA ISR & rebalanced scoring', () => {
   const read = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
-  // 1. Product titles drop "| RFQ" and stay within pixel/char budget
+  // 1. Product titles use unified template (C2) and stay within 65-char budget
   const artixMeta = buildProductSeoCopy({
     partNumber: 'XC7A35T-1CPG236C',
     manufacturer: 'Xilinx',
     packageType: 'CSBGA-236',
     status: 'active',
+    category: { name: 'FPGAs', slug: 'fpgas' },
   });
   assert.ok(!artixMeta.title.includes('| RFQ'), `Unexpected RFQ suffix in title: ${artixMeta.title}`);
-  assert.match(artixMeta.title, /Datasheet & Specs|Specs & Pinout/);
-  assert.ok(`${artixMeta.title} | FPGACenter`.length <= 68);
+  assert.match(artixMeta.title, /^XC7A35T-1CPG236C - Xilinx Artix-7 FPGA/);
+  assert.ok(`${artixMeta.title} | FPGACenter`.length <= 65);
 
   const genericMeta = buildProductSeoCopy({
     partNumber: 'AM26LS31MFKB',
     manufacturer: 'Texas Instruments',
     packageType: 'CFP-16',
     status: 'obsolete',
+    category: { name: 'Line Drivers', slug: 'line-drivers' },
   });
   assert.ok(!genericMeta.title.includes('| RFQ'));
-  assert.ok(`${genericMeta.title} | FPGACenter`.length <= 68);
+  assert.ok(`${genericMeta.title} | FPGACenter`.length <= 65);
 
   // 2. Product JSON-LD uses valid WebPage + Table + Thing and preserves curated description
   const curatedDesc = 'MSP430FR59941IPN is an 80-pin LQFP microcontroller with 256 KB FRAM.';
@@ -503,20 +510,18 @@ test('Round 6 practitioner SEO fixes: search-intent titles, WebPage/Table JSON-L
   const robotsRoute = read('src/app/robots.txt/route.js');
   assert.match(robotsRoute, /Disallow: \/tools\/fpga-part-number-decoder\?\*/);
 
-  // 5. Sitemap priority ordering, exclusion of thin utility/filter URLs, and 301 for legacy shards
+  // 5. Sitemap Tier 1 shard, exclusion of thin utility/filter URLs, and 404 for retired products-*.xml shards (A4, A5)
   const sitemapData = read('src/lib/sitemap-data.js');
   assert.match(sitemapData, /WHEN COALESCE\(p\."seoClicks", 0\) > 0 THEN 0/);
-  assert.match(sitemapData, /WHEN p\."isProgrammableLogic" = true THEN 1/);
+  assert.match(sitemapData, /products-fpga-\$\{i\}/);
   assert.ok(!sitemapData.includes("path: '/terms'"));
   assert.ok(!sitemapData.includes('/blog?category='));
-  assert.match(sitemapData, /AND "indexable" = true/);
   const sitemapShardRoute = read('src/app/sitemap/[id]/route.js');
-  assert.match(sitemapShardRoute, /Response\.redirect\(`\$\{SITE_URL\}\/sitemap\.xml`, 301\)/);
+  assert.ok(!sitemapShardRoute.includes('Response.redirect'), 'Retired products-*.xml shards must return 404, not 301');
 
-  // 6. Category pagination sets noindex, follow on page > 1 and filters by indexable: true
+  // 6. Category pagination sets noindex, follow on page > 1 while keeping hub page 1 indexable (A7)
   const catPage = read('src/app/category/[[...slug]]/page.js');
   assert.match(catPage, /totalProducts === 0 \|\| page > 1\) metadata\.robots = \{ index: false, follow: true \}/);
-  assert.match(catPage, /indexable: true/);
 
   // 7. Header exposes top-level SSR links & /fpga/[slug] uses 1h ISR
   const headerJs = read('src/components/Header.js');
@@ -608,4 +613,89 @@ test('Round 7 deep audit fixes: product TOC anchor cleanup, Stratix V <-> matrix
   assert.match(catPage, /products: \{ where: \{ duplicateOfId: null, catalogState: 'active', indexable: true \} \}/);
   assert.match(read('src/app/privacy/page.js'), /robots:\s*\{\s*index:\s*false,\s*follow:\s*true\s*\}/);
   assert.match(read('src/app/terms/page.js'), /robots:\s*\{\s*index:\s*false,\s*follow:\s*true\s*\}/);
+});
+
+test('Batch 1 SEO overhaul: three-tier indexTier, allowlist, sitemap rebuild, stats consistency, image labels & unified templates', () => {
+  const read = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+
+  // A1: indexTier classification rules
+  assert.equal(computeIndexTier({ category: { slug: 'fpgas' }, status: 'active' }), 1);
+  assert.equal(computeIndexTier({ category: { slug: 'cplds' }, status: 'obsolete' }), 1);
+  assert.equal(computeIndexTier({ category: { slug: 'plds' }, status: 'active' }), 1);
+  assert.equal(computeIndexTier({ category: { slug: 'fpga-config-proms' }, status: 'active' }), 1);
+  assert.equal(computeIndexTier({ category: { slug: 'fpgas-with-mcu' }, status: 'active' }), 1);
+  assert.equal(
+    computeIndexTier({
+      category: { slug: 'soc' },
+      specs: JSON.stringify({ Architecture: 'MCU, FPGA' }),
+      status: 'active',
+    }),
+    1
+  );
+  assert.equal(hasFpgaArchitecture(JSON.stringify({ Architecture: 'MCU, FPGA' })), true);
+  assert.equal(hasFpgaArchitecture(JSON.stringify({ Architecture: 'ARM Cortex-A9' })), false);
+  assert.equal(
+    computeIndexTier({
+      category: { slug: 'soc' },
+      specs: JSON.stringify({ Architecture: 'ARM Cortex-A9' }),
+      status: 'active',
+    }),
+    3
+  );
+  assert.equal(computeIndexTier({ category: { slug: 'memory' }, status: 'obsolete' }), 2);
+  assert.equal(computeIndexTier({ category: { slug: 'memory' }, lifecycle: 'nrnd', status: 'active' }), 2);
+  assert.equal(computeIndexTier({ category: { slug: 'memory' }, status: 'lastbuy' }), 2);
+  assert.equal(computeIndexTier({ category: { slug: 'memory' }, status: 'eol' }), 2);
+  assert.equal(computeIndexTier({ category: { slug: 'memory' }, status: 'active' }), 3);
+
+  // A2 & A3: Tier indexability with allowlist
+  const fpga = { category: { slug: 'fpgas' }, status: 'active', catalogState: 'active', duplicateOfId: null };
+  const obsMem = { category: { slug: 'sram', parent: { slug: 'memory' } }, status: 'obsolete', catalogState: 'active', duplicateOfId: null };
+  const actMem = { category: { slug: 'sram', parent: { slug: 'memory' } }, status: 'active', catalogState: 'active', duplicateOfId: null };
+  assert.equal(isProductTierIndexable(fpga, new Set()), true);
+  assert.equal(isProductTierIndexable(obsMem, new Set()), false);
+  assert.equal(isProductTierIndexable(obsMem, new Set(['memory'])), true);
+  assert.equal(isProductTierIndexable(actMem, new Set(['memory'])), false);
+
+  // B1 & B2: Unified stat rounding and removal of hardcoded stale counts
+  assert.equal(formatCount(491234), '490K+');
+  assert.equal(formatCount(23624), '23K+');
+  assert.equal(formatCount(275), '275');
+  const aboutPage = read('src/app/about/page.js');
+  assert.ok(!/717,000|717000|322|320\+/.test(aboutPage), 'About page must not contain hardcoded stale stats');
+  const seoJs = read('src/lib/seo.js');
+  assert.ok(!/720K|24K\+/.test(seoJs), 'seo.js SITE_DESC must not contain hardcoded stale stats');
+
+  // B8: Generated package illustrations have explicit alt & caption
+  const repAlt = generateRepresentativeImageAlt(
+    { partNumber: 'XC3S500E-4FTG256I', packageType: '256-FTBGA' },
+    { src: '/package-images/generated/fpga-bga-photo.jpg', label: 'BGA FPGA package' }
+  );
+  assert.equal(repAlt, '256-FTBGA package illustration');
+  const productImageJs = read('src/components/ProductImage.js');
+  assert.match(productImageJs, /Package illustration, not a photo of the actual part/);
+
+  // C1: Homepage title, H1, meta description
+  const homePage = read('src/app/page.js');
+  assert.match(homePage, /Independent FPGA Distributor for Obsolete & Legacy Parts/);
+  assert.match(homePage, /FPGA distributor and supplier/);
+  assert.match(seoJs, /FPGACenter is an independent FPGA and CPLD distributor/);
+
+  // C2 & C3: Product page unified title & meta description
+  const spartan = buildProductSeoCopy({
+    partNumber: 'XC3S500E-4FTG256I',
+    manufacturer: 'Xilinx',
+    packageType: '256-FTBGA',
+    status: 'obsolete',
+    category: { name: 'FPGAs', slug: 'fpgas' },
+  });
+  assert.equal(spartan.title, 'XC3S500E-4FTG256I - Xilinx Spartan-3E FPGA');
+  assert.ok(`${spartan.title} | FPGACenter`.length <= 65);
+  assert.match(spartan.description, /^XC3S500E-4FTG256I: Xilinx Spartan-3E FPGA/);
+  assert.match(spartan.description, /Lifecycle: Obsolete\./);
+  assert.match(spartan.description, /Request a quote with lot and date-code verification\./);
+
+  // C4: /fpga-sourcing title & H1 include Obsolete and FPGA Sourcing/Supplier
+  const fpgaSourcing = read('src/app/fpga-sourcing/page.js');
+  assert.match(fpgaSourcing, /<h1>Obsolete &amp; Legacy FPGA Sourcing and Supplier<\/h1>/);
 });

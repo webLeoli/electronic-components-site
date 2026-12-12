@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { formatCount } from '@/lib/text';
 import prisma from '@/lib/db';
-import { SITE_NAME, SITE_URL, SITE_DESC, generateOrganizationJsonLd } from '@/lib/seo';
+import { getSiteStats } from '@/lib/site-stats';
+import { SITE_NAME, SITE_URL, generateOrganizationJsonLd } from '@/lib/seo';
 
 export const metadata = {
   title: 'About Us',
@@ -29,7 +30,7 @@ const MILESTONES = [
   { year: '2020', title: 'Quality system',   desc: 'Adopted incoming inspection procedures aligned with IDEA-STD-1010 protocol and IPC-1601 PCN monitoring.' },
   { year: '2022', title: 'Platform launch',  desc: 'Launched the online catalog and RFQ platform, enabling part search, BOM submission, and direct sourcing inquiries.' },
   { year: '2024', title: 'Sourcing network', desc: 'Grew the qualified supplier network to cover authorised, franchised, and specialty channels across Asia, Europe, and North America.' },
-  { year: '2026', title: 'Catalog expanded', desc: 'Reached 717,000+ part numbers across 320+ manufacturers, with particular depth in obsolete FPGAs, CPLDs, and legacy ICs.' },
+  { year: '2026', title: 'Catalog expanded', desc: 'Expanded catalog across semiconductor manufacturers, with particular depth in obsolete FPGAs, CPLDs, and legacy ICs.' },
 ];
 
 // Sourcing process — explicit, conservative, mirrors blog post language to
@@ -84,7 +85,7 @@ const VALUES = [
 const FAQS = [
   {
     q: 'What types of parts does FPGACenter source?',
-    a: 'Our focus is obsolete and hard-to-find electronic components: legacy FPGAs and CPLDs (Spartan, Cyclone, MachXO, MAX series), end-of-life ICs, NRND parts, and specialty inventory across 320+ manufacturers. We also support BOM lifecycle analysis for procurement teams running quarterly risk reviews.',
+    a: 'Our focus is obsolete and hard-to-find electronic components: legacy FPGAs and CPLDs (Spartan, Cyclone, MachXO, MAX series), end-of-life ICs, NRND parts, and specialty inventory across major semiconductor manufacturers. We also support BOM lifecycle analysis for procurement teams running quarterly risk reviews.',
   },
   {
     q: 'Are FPGACenter\'s parts authentic?',
@@ -112,18 +113,18 @@ const FAQS = [
 export const revalidate = 3600;
 
 export default async function AboutPage() {
-  // Pull live counts so the stats block is always accurate
-  let totalProducts = 717000;
-  let totalManufacturers = 322;
-  // Active non-duplicate counts match homepage & /manufacturers
-  try {
-    const [prodCnt, mfrRows] = await Promise.all([
-      prisma.product.count({ where: { duplicateOfId: null, catalogState: 'active' } }),
-      prisma.$queryRawUnsafe('SELECT COUNT(*)::int AS cnt FROM "Manufacturer" m INNER JOIN (SELECT DISTINCT "manufacturer" FROM "Product" WHERE "duplicateOfId" IS NULL AND "catalogState" = \'active\') p ON p."manufacturer" = m.name'),
-    ]);
-    totalProducts = prodCnt;
-    totalManufacturers = mfrRows?.[0]?.cnt || 322;
-  } catch {}
+  // Single cached source of truth for catalogue stats (B1)
+  const { totalProducts, totalManufacturers } = await getSiteStats();
+  const milestones = MILESTONES.map((m) =>
+    m.year === '2026'
+      ? { ...m, desc: `Expanded to ${formatCount(totalProducts)} part numbers across ${formatCount(totalManufacturers)} manufacturers, with particular depth in obsolete FPGAs, CPLDs, and legacy ICs.` }
+      : m
+  );
+  const faqs = FAQS.map((f, idx) =>
+    idx === 0
+      ? { ...f, a: `Our focus is obsolete and hard-to-find electronic components: legacy FPGAs and CPLDs (Spartan, Cyclone, MachXO, MAX series), end-of-life ICs, NRND parts, and specialty inventory across ${formatCount(totalManufacturers)} manufacturers. We also support BOM lifecycle analysis for procurement teams running quarterly risk reviews.` }
+      : f
+  );
 
   // Verifiable stats only — anything we can't substantiate is omitted.
   // (Removed "99.2% Customer Satisfaction" and "5K+ Orders Fulfilled" as
@@ -158,7 +159,7 @@ export default async function AboutPage() {
   const faqJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    mainEntity: FAQS.map(f => ({
+    mainEntity: faqs.map(f => ({
       '@type': 'Question',
       name: f.q,
       acceptedAnswer: { '@type': 'Answer', text: f.a },
@@ -297,10 +298,10 @@ export default async function AboutPage() {
             <p className="section-subtitle">Key milestones in our history</p>
           </div>
           <div style={{ maxWidth: '720px', margin: '0 auto' }}>
-            {MILESTONES.map((m, i) => (
+            {milestones.map((m, i) => (
               <div key={i} style={{
                 display: 'flex', gap: 'var(--space-xl)', padding: 'var(--space-lg) 0',
-                borderBottom: i < MILESTONES.length - 1 ? '1px solid var(--color-border)' : 'none',
+                borderBottom: i < milestones.length - 1 ? '1px solid var(--color-border)' : 'none',
               }}>
                 <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--color-accent)', flexShrink: 0, width: '80px' }}>
                   {m.year}
@@ -365,7 +366,7 @@ export default async function AboutPage() {
             <h2 className="section-title">Frequently Asked Questions</h2>
           </div>
           <div style={{ maxWidth: '780px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
-            {FAQS.map((f, i) => (
+            {faqs.map((f, i) => (
               <details key={i} className="card" style={{ padding: 'var(--space-lg)' }} open={i === 0}>
                 <summary style={{ fontSize: '16px', fontWeight: 700, cursor: 'pointer', listStyle: 'none' }}>
                   {f.q}

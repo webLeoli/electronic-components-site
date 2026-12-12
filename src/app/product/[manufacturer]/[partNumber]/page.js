@@ -31,6 +31,8 @@ import { normalizeSpecEntries, extractHighlightSpecs } from '@/lib/spec-normaliz
 import { getContextualGuides } from '@/lib/editorial-guides';
 import { resolveServerDatasheet } from '@/lib/datasheet-resolver';
 import { formatInt } from '@/lib/text';
+import { isProductTierIndexable } from '@/lib/index-tier';
+import { getTier2IndexAllowlist } from '@/lib/indexing-policy';
 
 // --- Rich Description Generator ---
 // Builds multi-paragraph description from product data instead of generic one-liner
@@ -196,14 +198,8 @@ export async function generateMetadata({ params }) {
     }
     const meta = generateProductMeta(product);
 
-    // Quality gate: use pre-computed indexable flag from the quality scoring system,
-    // while keeping curated core parts indexable unless flagged as Stratix V.
-    // Partial/invalid part-number syntax rows omit technical specs, so keep them
-    // noindex unless explicitly overridden.
-    const curatedSeo = !/Stratix V/.test(product.catalogFamily || '') ? getCoreProductSeo(product) : null;
-    if (['invalid', 'partial'].includes(product.pnSyntax) && product.indexOverride !== true) {
-      meta.robots = { index: false, follow: true };
-    } else if (!product.indexable && !curatedSeo) {
+    const tier2Allowlist = await getTier2IndexAllowlist();
+    if (!isProductTierIndexable(product, tier2Allowlist)) {
       meta.robots = { index: false, follow: true };
     }
 
@@ -499,7 +495,14 @@ export default async function ProductPage({ params }) {
               </div>
               <div className="quick-info-item">
                 <span className="quick-info-label">Lifecycle</span>
-                <span className="quick-info-value">{getStatusInfo(displayProduct.status, displayProduct).label}</span>
+                <span className="quick-info-value">
+                  {getStatusInfo(displayProduct.status, displayProduct).label}
+                  {lifecyclePresentation(displayProduct).sourceLabel ? (
+                    <span style={{ display: 'block', fontSize: '11px', fontWeight: 400, color: 'var(--color-text-muted)' }}>
+                      {lifecyclePresentation(displayProduct).sourceLabel}
+                    </span>
+                  ) : null}
+                </span>
               </div>
             </div>
 

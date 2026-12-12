@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 // instead of hitting Postgres per request.
 const getCachedSitemaps = unstable_cache(
   getCatalogSitemaps,
-  ['catalog-sitemap-index-v5'],
+  ['catalog-sitemap-index-v6'],
   { revalidate: 21600, tags: ['sitemap'] }
 );
 

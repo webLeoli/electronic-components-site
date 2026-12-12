@@ -1,6 +1,6 @@
 export const FALLBACK_CATEGORIES = [
-  { name: 'Embedded & Programmable', slug: 'embedded', icon: '⚡', _count: { products: 146000 }, parentId: null, children: [] },
-  { name: 'Power Management', slug: 'power-management', icon: '🔋', _count: { products: 145000 }, parentId: null, children: [] },
+  { name: 'Embedded & Programmable', slug: 'embedded', icon: '⚡', _count: { products: 111000 }, parentId: null, children: [] },
+  { name: 'Power Management', slug: 'power-management', icon: '🔋', _count: { products: 168000 }, parentId: null, children: [] },
   { name: 'Memory', slug: 'memory', icon: '💾', _count: { products: 67000 }, parentId: null, children: [] },
   { name: 'Clock & Timing', slug: 'clock-timing', icon: '⏰', _count: { products: 62000 }, parentId: null, children: [] },
   { name: 'Analog & Mixed Signal', slug: 'analog', icon: '📈', _count: { products: 56000 }, parentId: null, children: [] },

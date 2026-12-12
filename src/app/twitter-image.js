@@ -84,8 +84,8 @@ export default function Image() {
         {/* Stats row */}
         <div style={{ display: 'flex', gap: '40px' }}>
           {[
-            { value: '717K+', label: 'Part Numbers' },
-            { value: '320+', label: 'Manufacturers' },
+            { value: 'FPGA/CPLD', label: 'Core Specialty' },
+            { value: 'Obsolete', label: '& Legacy ICs' },
             { value: '24h', label: 'Target RFQ Reply' },
           ].map((stat) => (
             <div key={stat.label} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>

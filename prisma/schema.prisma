@@ -27,6 +27,11 @@ model Product {
   imageUrl      String?
   qualityScore  Int       @default(0)
   indexable     Boolean   @default(false)
+  // Three-tier SEO index classification:
+  //   1 = Programmable logic core (fpgas, cplds, plds, fpga-config-proms, fpgas-with-mcu, or soc with FPGA Architecture) -> always indexable
+  //   2 = Other categories with obsolete/lastbuy/nrnd/eol lifecycle -> controlled by tier2 category allowlist
+  //   3 = All other active parts -> noindex
+  indexTier     Int       @default(3)
   // Discovery is staged separately from meta robots. This lets us shrink the
   // sitemap first, measure crawl reallocation, and only then noindex weak rows.
   // NULL preserves the legacy behaviour (follow `indexable`). Experiments set
@@ -84,6 +89,8 @@ model Product {
   @@index([status])
   @@index([qualityScore])
   @@index([indexable])
+  @@index([indexTier])
+  @@index([indexTier, id])
   // Product sitemap shards filter by indexable and order by id. Without this
   // composite index every deep shard sorts the full 700K-row catalogue.
   @@index([indexable, id])
