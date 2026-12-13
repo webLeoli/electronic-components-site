@@ -1,0 +1,141 @@
+User-Agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /data/
+Disallow: /search
+Disallow: /rfq?*
+Disallow: /tools/fpga-part-number-decoder?*
+Disallow: /*?*_rsc=
+Disallow: /*?*sort=
+Disallow: /*?*order=
+Disallow: /*?*status=
+Disallow: /*?*mount=
+Disallow: /*?*stock=
+
+User-Agent: Googlebot
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /data/
+Disallow: /search
+Disallow: /rfq?*
+Disallow: /tools/fpga-part-number-decoder?*
+Disallow: /*?*_rsc=
+Disallow: /*?*sort=
+Disallow: /*?*order=
+Disallow: /*?*status=
+Disallow: /*?*mount=
+Disallow: /*?*stock=
+
+User-Agent: Bingbot
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /data/
+Disallow: /search
+Disallow: /rfq?*
+Disallow: /tools/fpga-part-number-decoder?*
+Disallow: /*?*_rsc=
+Disallow: /*?*sort=
+Disallow: /*?*order=
+Disallow: /*?*status=
+Disallow: /*?*mount=
+Disallow: /*?*stock=
+
+User-Agent: OAI-SearchBot
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /data/
+Disallow: /search
+Disallow: /rfq?*
+Disallow: /tools/fpga-part-number-decoder?*
+Disallow: /*?*_rsc=
+Disallow: /*?*sort=
+Disallow: /*?*order=
+Disallow: /*?*status=
+Disallow: /*?*mount=
+Disallow: /*?*stock=
+
+User-Agent: ChatGPT-User
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /data/
+Disallow: /search
+Disallow: /rfq?*
+Disallow: /tools/fpga-part-number-decoder?*
+Disallow: /*?*_rsc=
+Disallow: /*?*sort=
+Disallow: /*?*order=
+Disallow: /*?*status=
+Disallow: /*?*mount=
+Disallow: /*?*stock=
+
+User-Agent: PerplexityBot
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /data/
+Disallow: /search
+Disallow: /rfq?*
+Disallow: /tools/fpga-part-number-decoder?*
+Disallow: /*?*_rsc=
+Disallow: /*?*sort=
+Disallow: /*?*order=
+Disallow: /*?*status=
+Disallow: /*?*mount=
+Disallow: /*?*stock=
+
+User-Agent: Claude-SearchBot
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /data/
+Disallow: /search
+Disallow: /rfq?*
+Disallow: /tools/fpga-part-number-decoder?*
+Disallow: /*?*_rsc=
+Disallow: /*?*sort=
+Disallow: /*?*order=
+Disallow: /*?*status=
+Disallow: /*?*mount=
+Disallow: /*?*stock=
+Crawl-delay: 5
+
+User-Agent: Amzn-SearchBot
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /data/
+Disallow: /search
+Disallow: /rfq?*
+Disallow: /tools/fpga-part-number-decoder?*
+Disallow: /*?*_rsc=
+Disallow: /*?*sort=
+Disallow: /*?*order=
+Disallow: /*?*status=
+Disallow: /*?*mount=
+Disallow: /*?*stock=
+Crawl-delay: 5
+
+User-Agent: AhrefsBot
+Crawl-delay: 10
+
+User-Agent: SemrushBot
+Crawl-delay: 10
+
+User-Agent: MJ12bot
+Disallow: /
+
+User-Agent: DotBot
+Disallow: /
+
+User-Agent: BLEXBot
+Disallow: /
+
+User-Agent: DataForSeoBot
+Disallow: /
+
+Sitemap: https://fpgacenter.com/sitemap.xml

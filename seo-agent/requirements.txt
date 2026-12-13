@@ -1,0 +1,9 @@
+requests
+selectolax
+pyyaml
+google-auth
+openai
+# 仅测试需要
+pytest
+protego
+cryptography

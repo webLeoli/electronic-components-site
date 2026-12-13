@@ -1,0 +1,93 @@
+# SEO agent 配置。密钥一律走环境变量,不要写进这个文件。
+
+site:
+  base_url: https://fpgacenter.com
+  sitemap: https://fpgacenter.com/sitemap.xml
+  user_agent: "fpgacenter-seo-agent/0.1 (site-owner audit)"
+  brand: fpgacenter                # 含这个词的查询算品牌词(导航意图),不参与点击率基准
+  robots_agent: Googlebot          # 用哪个爬虫的 robots 规则来判断“是否被屏蔽”
+
+db_path: data/seo.db
+report_dir: reports
+
+# 页面类型:按顺序匹配 URL path,第一个命中的生效
+page_types:
+  - {name: product,      pattern: "^/product/"}
+  - {name: category,     pattern: "^/category/"}
+  - {name: manufacturer, pattern: "^/manufacturer/"}
+  - {name: blog,         pattern: "^/blog/"}
+  - {name: compare,      pattern: "^/compare/"}
+  - {name: series,       pattern: "^/series/"}
+  - {name: sourcing,     pattern: "^/(fpga|robotics)-sourcing"}
+  - {name: fpga_family,  pattern: "^/fpga/"}
+  - {name: static,       pattern: ".*"}
+
+crawl:
+  concurrency: 3
+  delay_ms: 500                    # 每个 worker 两次请求之间的间隔
+  timeout: 30
+  # 每类页面每次抓多少。all = 全抓;panel = 固定样本(每次都抓,用来发现回归);
+  # fresh = 每次轮换的随机样本(用来逐步覆盖全站)
+  sample:
+    product:      {panel: 100, fresh: 200}
+    compare:      {panel: 40,  fresh: 60}
+    manufacturer: {panel: 50,  fresh: 50}
+    fpga_family:  {panel: 60,  fresh: 90}
+    category:     all
+    blog:         all
+    series:       all
+    sourcing:     all
+    static:       all
+
+rules:
+  title:       {min: 25, max: 65}
+  description: {min: 70, max: 160}
+  # 每类页面必须出现的结构化数据类型;"Article" 会匹配 TechArticle/BlogPosting 等
+  required_jsonld:
+    product:      [BreadcrumbList]
+    category:     [BreadcrumbList]
+    manufacturer: [BreadcrumbList]
+    compare:      [BreadcrumbList]
+    fpga_family:  [BreadcrumbList]
+    blog:         [BreadcrumbList, Article]
+  slow_ttfb_ms: 800                # 首次超过才复测两次,取 3 次的中位数
+  near_duplicate_similarity: 0.8   # 两页正文 5 词片段的重合度(Jaccard)>= 该值视为近重复
+  thin:
+    # “自有正文”= 去掉同类页面共用的模板文字后剩下的词数
+    template_share: 0.3            # 一个词对出现在 >= 30% 的同类页面上,就算模板
+    min_pages: 20                  # 同类页面少于这个数,无法区分模板,不做判断
+    outlier_ratio: 0.4             # 单页自有正文 < 同类中位数的 40% → 明显偏薄
+    type_floor: 150                # 某类页面自有正文的中位数 < 该值 → 整类偏薄(待验证的假设)
+  # 某类页面里同一问题的占比 >= 该值,就视为模板层的普遍问题
+  template_rollup_share: 0.3
+  template_rollup_min: 5
+  template_rollup_exclude: [static]   # 兜底类型里的页面互不相干,不做合并
+
+gsc:
+  api_base: "https://searchconsole.googleapis.com"
+  property: "sc-domain:fpgacenter.com"
+  credentials_env: GSC_SERVICE_ACCOUNT_JSON   # 指向服务账号 JSON 文件路径
+  max_rows: 100000
+  inspect_per_run: 200             # URL Inspection 配额是每天 2000 次
+  striking: {min_position: 8, max_position: 20, min_impressions: 50}
+  low_ctr:  {max_position: 8, min_impressions: 200, ratio: 0.5}
+  decay:    {min_prev_clicks: 10, drop: 0.4, min_site_clicks: 100}
+  cannibal: {min_impressions: 100, min_share: 0.2}
+
+llm:
+  daily_budget_usd: 2.0            # 当天花费到这个数就停止调用
+  daily_token_cap: 2000000         # 没填价格时用 token 数兜底
+  providers:
+    deepseek: {base_url: "https://api.deepseek.com", key_env: DEEPSEEK_API_KEY}
+    openai:   {base_url: "https://api.openai.com/v1", key_env: OPENAI_API_KEY, max_tokens_param: max_completion_tokens}
+  # 模型 ID 请按两家当前文档核对;L3 留空时自动降级到 L2
+  tiers:
+    L1: {provider: deepseek, model: deepseek-chat}
+    L2: {provider: deepseek, model: deepseek-reasoner}
+    L3: {provider: openai,   model: null}
+  # 美元 / 百万 token,按官方价格页填写;不填则只记 token 不记钱
+  prices: {}
+  #  deepseek-chat: {in: 0.0, cached_in: 0.0, out: 0.0}
+  tasks:
+    query_intent: {tier: L1, escalate_to: L2, json: true, max_tokens: 4000}
+    weekly_brief: {tier: L3, fallback: L2, json: false, max_tokens: 2000}
