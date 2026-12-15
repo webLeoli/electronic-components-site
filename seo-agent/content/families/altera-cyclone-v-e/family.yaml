@@ -1,0 +1,19 @@
+# 一个内容项:一类页面 × 一个系列。
+key: altera-cyclone-v-e
+page_type: fpga_device
+vendor: "Altera (Intel)"
+family: "Cyclone V E"            # 与站点 src/data/fpga-base-devices.js 里的 family 一致
+documents: [CV-51001, CV-5V2]
+
+# 基础型号怎样拆成参数。该系列的每个型号都必须整体匹配,匹配不上的不取数。
+# 5CE + 硬核选项(B 或 F)+ 成员代码(A2 … A9)
+base_part: "^5CE(?P<option>[BF])(?P<member>A[24579])$"
+
+# 由参数查表得到的参数:手册里有的表按成员代码分组,表名和行名用的是分组的写法。
+derived:
+  bank_group:                    # "Modular I/O Banks for Cyclone V E … Devices" 的两张表
+    from: member
+    map: {A2: "A2 and A4", A4: "A2 and A4", A5: "A5, A7, and A9", A7: "A5, A7, and A9", A9: "A5, A7, and A9"}
+  lvds_group:                    # "LVDS Channels Supported in Cyclone V E Devices" 的行名
+    from: member
+    map: {A2: "A2 and A4", A4: "A2 and A4", A5: "A5", A7: "A7", A9: "A9"}

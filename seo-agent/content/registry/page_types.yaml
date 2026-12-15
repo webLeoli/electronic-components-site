@@ -1,0 +1,25 @@
+# 页面类型登记表(流程图图 9):哪一类页面用"事实表加模板"的做法。
+# 登记一类页面是人的决定(设计文档 §10 第 9 项)。没有登记的页面类型,内容通道不产出任何内容。
+
+page_types:
+  - name: fpga_device
+    pattern: "^/fpga/[^/]+$"           # 912 个 FPGA 基础型号页;与 config.yaml 里的 fpga_family 是同一批页面
+    approach: facts_and_templates
+    unit: family                        # 一个内容项 = 这类页面 × 一个系列
+    registered_by: 站长(2026-12-15 对话中确认"第 9 到 13 项都按建议来")
+    registered_on: 2026-12-15
+
+    # 内容块清单(试跑用的五块)
+    blocks:
+      - {id: resources, title: 器件资源}
+      - {id: ordering,  title: 订货代码怎么读}
+      - {id: packages,  title: 封装对比}
+      - {id: migration, title: 替代和迁移路径}
+      - {id: memory,    title: 外部存储器与配置}
+
+    # 系列级的内容放哪里(§10 第 10 项):放 /series/<系列> 页。
+    # 目前只有 Stratix V 有系列页;要不要给其余系列建系列页归通道 C 决定。
+    # 在那之前,系列级内容不发布,型号页只放规格表和器件级的句子。
+    family_level_content:
+      page: "/series/{series}"
+      until_page_exists: do_not_publish

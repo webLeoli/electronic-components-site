@@ -1,0 +1,41 @@
+# 来源登记表(流程图图 10 第一步)。
+#
+# 一份文件要同时满足下面几条,规则才允许从它取数:
+#   - 网址的主机名在该厂商的 official_domains 里;
+#   - 本地快照的校验和等于这里登记的 digest,版次等于这里登记的 revision;
+#   - 文件里出现它所服务的系列的名称;
+#   - status 是 registered。把 proposed 改成 registered、填上 registered_by 和 registered_on,是人的动作。
+#
+# 快照是厂商的原文,不进仓库;取快照的命令见 README。
+
+official_domains:
+  "Altera (Intel)": [docs.altera.com]
+
+documents:
+  - id: CV-51001
+    vendor: "Altera (Intel)"
+    title: Cyclone V Device Overview
+    url: https://docs.altera.com/r/docs/683694/current/cyclone-v-device-overview
+    portal: fluidtopics
+    map_id: uAn6p8hXRtTLPEJMe3CTsw
+    revision: "2026.03.16"
+    publication_id: "666729"
+    digest: a3a7e0d636ebc71b9c9d9eebc55d766b7b36d821169aaa37de0d2c23b500bc69
+    snapshot_taken: 2026-12-15
+    status: proposed
+    registered_by:
+    registered_on:
+
+  - id: CV-5V2
+    vendor: "Altera (Intel)"
+    title: "Cyclone V Device Handbook Volume 1: Device Interfaces and Integration"
+    url: https://docs.altera.com/r/docs/683375/current/cyclone-v-device-handbook-volume-1-device-interfaces-and-integration
+    portal: fluidtopics
+    map_id: dvxWxDO1_JfCNh~DgmxAcw
+    revision: "2023.10.18"
+    publication_id: "666995"
+    digest: 4173e1019f23e654619c62916193247ce5270382692da31adf5a3ed97cbf9dd7
+    snapshot_taken: 2026-12-15
+    status: proposed
+    registered_by:
+    registered_on:
