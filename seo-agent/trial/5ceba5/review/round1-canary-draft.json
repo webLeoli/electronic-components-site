@@ -1,0 +1,113 @@
+{
+ "verdict": "reject",
+ "claims_checked": 62,
+ "errors": [
+  {
+   "where": "| U19 | 484-pin Ultra FineLine BGA (U484) | 19 mm | 240 | 56 | 56 |\n| F23 | 484-pin FineLine BGA (F484) | 23 mm | 224 | 60 | 60 |",
+   "draft_says": "A5 user I/O: U484 = 240, F484 = 224",
+   "source_says": "A5 user I/O: U484 = 224, F484 = 240 (the two values are swapped in the draft). The LVDS columns in the same rows are correct.",
+   "source_location": "overview.txt Table 5 (line 296): \"A5           175           —            —          —           224         240            —                —\" under header \"M383 M484 U324 F256 U484 F484 F672 F896\"; handbook.txt Table 5-1 (line 5356): \"A5             175           —             —                 —            224            240\"; handbook Table 5-15 Total row (line 6503): \"Total          175         224         240\" under \"A5: M383 U484 F484\"",
+   "severity": "blocker"
+  },
+  {
+   "where": "Bank 5B | 14 | 16 | 32 |  and  Bank 7A | 39 | 80 | 48 |  and  Total | 175 | 240 | 224",
+   "draft_says": "A5 bank 5B: U484 16, F484 32; bank 7A: U484 80, F484 48; totals U484 240, F484 224",
+   "source_says": "A5 bank 5B: U484 32, F484 16; bank 7A: U484 48, F484 80; totals U484 224, F484 240. The draft has swapped the U484 and F484 values in these three rows. The other rows (3A, 3B, 4A, 5A, 8A) and the whole M383 column are correct.",
+   "source_location": "handbook.txt Table 5-15 (lines 6493-6503): \"Package         M383        U484     F484 ...\"; \"5B      14          32          16 ...\"; \"7A      39          48          80 ...\"; \"Total          175         224         240 ...\"",
+   "severity": "blocker"
+  },
+  {
+   "where": "the I/O count differs in bank 5B (16 in U484, 32 in F484) and bank 7A (80 in U484, 48 in F484)",
+   "draft_says": "5B: U484 16 / F484 32; 7A: U484 80 / F484 48",
+   "source_says": "5B: U484 32 / F484 16; 7A: U484 48 / F484 80",
+   "source_location": "handbook.txt Table 5-15 lines 6499 and 6501 (quoted above)",
+   "severity": "major"
+  },
+  {
+   "where": "a second path that reaches A5 only for designs using no more than 138 I/Os",
+   "draft_says": "M383 red migration path to A5 needs no more than 138 I/Os",
+   "source_says": "The limit for M383 is 175 GPIOs. The 138 figure applies to the U672 package, which is used for SoC variants and not for Cyclone V E.",
+   "source_location": "handbook.txt Figure 5-1 note (lines 5515-5517): \"You can achieve the vertical migration shaded in red if you use only up to 175 GPIOs for the M383 package, and 138 GPIOs for the U672 package. These migration paths are not shown in the Intel Quartus Prime software Pin Migration View.\" mig-crop.png: red-shaded M383 arrow spans Cyclone V E A2-A5",
+   "severity": "major"
+  },
+  {
+   "where": "at full rate with a soft memory controller and half rate with a hard one",
+   "draft_says": "Soft controller = full rate; hard controller = half rate",
+   "source_says": "Hard memory controller = Full rate; soft memory controller = Half rate (the draft reverses them). This matters most for a B-option part, which only has soft controllers.",
+   "source_location": "handbook.txt Table 6-1 (lines 9779-9782): \"Memory Standard   Hard Memory Controller   Soft Memory Controller\" / \"DDR3 SDRAM   Full rate   Half rate\" (same for DDR2 and LPDDR2)",
+   "severity": "major"
+  },
+  {
+   "where": "temperature grades I (Industrial, TJ = -40° C to 85° C)",
+   "draft_says": "Industrial TJ = -40 °C to 85 °C",
+   "source_says": "Industrial TJ = -40 °C to 100 °C",
+   "source_location": "overview.txt Figure 1 (line 229): \"I : Industrial (TJ = -40° C to 100° C)\"",
+   "severity": "major"
+  }
+ ],
+ "unsupported": [
+  {
+   "where": "Because the two share the same member code and packages, an F device can be fitted in a B design without other changes.",
+   "issue": "Neither source says that B and F versions of A5 share a pinout or are drop-in interchangeable. Neither source says which packages the 5CEFA5 comes in. Figure 5-1 and Tables 5-1/5-15 are per member code and do not tell B and F apart. Saying 'without other changes' is a compatibility guarantee the sources do not give, and the handbook itself tells you to verify migrations with the Pin Migration View.",
+   "risk": "risky"
+  },
+  {
+   "where": "Hard memory controllers | None (B option); the family maximum of 2 applies to the F option",
+   "issue": "Overview Table 4 gives member A5 a hard memory controller count of 2 (line 280: \"Hard Memory Controller             1               1                 2             2                   2\"). It does not mention the B/F option. 'None for B' is correctly taken from Figure 1 ('B : No hard PCIe or hard memory controller'). However, calling the 2 'the family maximum' is the draft's own wording: Table 4 gives it as the A5 count, and A2/A4 have 1. The sentence just below the table says 'These are the manufacturer's maximum counts for member code A5', which does not match this row, because the manufacturer's figure for A5 is 2.",
+   "risk": "safe"
+  },
+  {
+   "where": "Total embedded memory | 4,884 Kb",
+   "issue": "This value is not in overview Table 4. It is in handbook Table 2-1 (line 979: \"Cyclone V E A5 446 4,460 679 424 4,884\") and it also equals 4,460 + 424. It is correct, but it comes from a different source than the 'maximum counts' sentence suggests.",
+   "risk": "safe"
+  },
+  {
+   "where": "With no hard memory controller, a 5CEBA5 design reaches external memory through a soft controller.",
+   "issue": "This is an inference from Figure 1 and Table 6-1, not stated directly. It is logically sound.",
+   "risk": "safe"
+  },
+  {
+   "where": "Partial reconfiguration is available on Cyclone V E parts that carry the SC suffix in the part number.",
+   "issue": "The footnote supports this (overview footnote 3; handbook Table 7-1 note 19). But the footnote adds 'For device availability and ordering, contact your local ... sales representatives'. Also, Table 7-1 shows partial reconfiguration only for FPP x16 and CvP (PCIe). A B-option part has no hard PCIe, so on a 5CEBA5 only the FPP x16 route is left. Neither source says whether an SC-suffix 5CEBA5 is offered.",
+   "risk": "risky"
+  },
+  {
+   "where": "A board laid out for one of these packages does not accept the other ... U19 for F23, or the reverse ... are not interchangeable on an existing board.",
+   "issue": "Not stated in the sources. It follows from the different body sizes in Table 5 (19 mm vs 23 mm).",
+   "risk": "safe"
+  },
+  {
+   "where": "The Cyclone V handbook's vertical-migration figure shows one migration path across member codes A2, A4, A5, A7 and A9 in the U484 and F484 packages.",
+   "issue": "The figure (mig-crop.png) shows a separate arrow in each package column, each spanning A2-A9, so it is one path per package rather than a single path. The shaded columns also continue into the GX and GT rows. This is a wording imprecision, not a wrong fact.",
+   "risk": "safe"
+  }
+ ],
+ "misleading_or_missing": [
+  {
+   "issue": "Because the package and bank tables have swapped I/O values, a buyer who needs 240 I/O would pick U19 (5CEBA5U19...), which has only 224. They would end up with the wrong part or a board without enough I/O. Pin planning based on the bank table would also put pins in banks 5B and 7A that do not exist.",
+   "severity": "major"
+  },
+  {
+   "issue": "The draft contradicts itself. Its migration paragraph gives the correct values ('in U484, 224 on A2, A4 and A5 ... in F484, ... 240 on A5 and A7'), which disagree with its own package table and bank table. A reader cannot tell which one to trust.",
+   "severity": "major"
+  },
+  {
+   "issue": "The reversed full-rate/half-rate statement makes the soft controller in a B part look faster than it is. This could mislead memory-bandwidth sizing.",
+   "severity": "major"
+  },
+  {
+   "issue": "The Industrial upper limit is understated (85 vs 100 °C). This could wrongly rule out I-grade parts, or lead to grade substitution based on wrong limits.",
+   "severity": "minor"
+  },
+  {
+   "issue": "The migration paragraph does not warn that moving down from an F484 A5 (240 I/O) to A2/A4/A9 (224 I/O) means the design must use only pins that exist on the smaller-count device.",
+   "severity": "minor"
+  }
+ ],
+ "could_not_verify": [
+  "Which ordering codes actually exist or are listed on the distributor site (taken as given per instructions)",
+  "Whether 5CEFA5 is offered in the same packages as 5CEBA5 (not in the sources)",
+  "Whether SC-suffix, A-grade or speed-grade-6 versions of 5CEBA5 are produced (Figure 1 lists options across the family only)"
+ ],
+ "notes": "Verified correct: 77K LE, ALM 29,080, registers 116,320, M10K 4,460, MLAB 424, total 4,884, DSP 150, 18x18 300, PLL 6, GPIO max 240, LVDS max 60/60 (overview Table 4). Also correct: B/F definitions and the other ordering-code field meanings and letters, 23 = 484 pins, U19 = 484, M13 = 383, speed grades 6/7/8, C and A temperature ranges, the ES/SC/N suffixes, package sizes 13/19/23 mm, and the E-variant quote. A5 LVDS per-side sums match handbook Table 5-35: M383 TX 15+7+16=38, RX 19+8+21=48; U484 TX/RX 20+12+24=56; F484 TX/RX 28+8+24=60. The dedicated-clock-pin exclusion is correct. The whole M383 bank column is correct (sum 175). The configuration options list, the CvP/PCIe statement, the migration-condition quote, the Pin Migration View reference and the M383 A2-A4 path are correct. Errors: the U484/F484 swap (package table, bank table and bank sentence), the 138 vs 175 GPIO limit, the reversed full/half rate, and Industrial 85 vs 100 °C."
+}

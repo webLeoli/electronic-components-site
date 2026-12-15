@@ -1,0 +1,25 @@
+{
+ "CV-51001": {
+  "publisher": "Altera",
+  "title": "Cyclone V Device Overview",
+  "revision": "2015.06.12",
+  "pages": 41,
+  "sha256": "d8728717c1b1ceb946c7233fe84a189cde3ddc3d7c75970f896cbe7e5b6c5311",
+  "retrieved_from": "https://raw.githubusercontent.com/olgirard/openmsp430/master/fpga/altera_de0_nano_soc/doc/Terasic/DE0_NANO_SOC/Datasheet/FPGA/Cyclone%20V%20Device%20Overview.pdf",
+  "note": "Copy from a public mirror. The manufacturer's own site could not be reached from the test environment, so this is not the newest revision and its integrity was not compared with the official file."
+ },
+ "CV-5V2": {
+  "publisher": "Altera (Intel)",
+  "title": "Cyclone V Device Handbook, Volume 1: Device Interfaces and Integration",
+  "revision": "2022.07.05",
+  "pages": 325,
+  "sha256": "6b56d500060cc4e43c4c053a9594ac5fcb5a11a62e37bc861aa4b14d48ed6f58",
+  "retrieved_from": "https://raw.githubusercontent.com/intelligent-logics/Documentation/main/Cyclone_V_Device_Handbook.pdf",
+  "note": "Copy from a public mirror; same caveat."
+ },
+ "checked": "15 December 2026",
+ "page": "https://fpgacenter.com/fpga/5ceba5",
+ "device": "5CEBA5",
+ "member": "A5",
+ "hardip": "B"
+}

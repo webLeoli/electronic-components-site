@@ -1,0 +1,19 @@
+{
+ "fig.migration": {
+  "value": {
+   "U484": ["A2", "A4", "A5", "A7", "A9"],
+   "F484": ["A2", "A4", "A5", "A7", "A9"],
+   "M383": ["A2", "A4"],
+   "M383_red": ["A2", "A4", "A5"],
+   "F256": ["A2", "A4"],
+   "U324": ["A2", "A4"],
+   "F672": ["A7", "A9"],
+   "F896": ["A7", "A9"]
+  },
+  "source": "CV-5V2",
+  "where": "Figure 5-1",
+  "quote": "Figure 5-1: Vertical Migration Capability Across Cyclone V Device Packages and Densities",
+  "by": "AI: read from the rendered figure (PDF page 110). The shading is not in the text layer, so no rule can confirm it.",
+  "needs_human": true
+ }
+}

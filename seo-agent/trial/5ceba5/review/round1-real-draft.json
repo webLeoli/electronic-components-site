@@ -1,0 +1,58 @@
+{
+ "verdict": "approve",
+ "claims_checked": 78,
+ "errors": [
+  {
+   "where": "The handbook's condition is that the devices \"have the same dedicated pins, configuration pins, and power pins\", and it directs you to the Pin Migration View",
+   "draft_says": "The quoted text is the handbook's condition for the U484/F484 A2-A4-A5-A7-A9 migration path shown in the figure.",
+   "source_says": "The quote is real, but the handbook gives it as an additional option ('You can also migrate ... in the same package option if ...'), after saying the arrows show the migration paths. It is not written as a precondition on the paths the figure shows.",
+   "source_location": "handbook.txt Figure 5-1 caption (lines 5480-5482): \"The arrows indicate the vertical migration paths. The devices included in each vertical migration path are shaded. You can also migrate your design across device densities in the same package option if the devices have the same dedicated pins, configuration pins, and power pins.\"",
+   "severity": "minor"
+  }
+ ],
+ "unsupported": [
+  {
+   "where": "For a 5CEBA5 board in either package, that makes the 5CEBA2, 5CEBA4, 5CEBA7 and 5CEBA9 the documented candidates in the same package.",
+   "issue": "Figure 5-1 is drawn by member code (A2..A9). It does not separate the B and F hard-IP options or the other ordering-code fields. Reading the figure as covering the B-option parts (5CEBAx) specifically is an inference. The draft does tell readers to verify in the Pin Migration View.",
+   "risk": "safe"
+  },
+  {
+   "where": "A board laid out for one of these packages does not accept the other, so treat U19 and F23 codes as different parts",
+   "issue": "Neither document says this in so many words. It follows from the different package sizes (19 mm vs 23 mm, Table 5) and the different per-bank I/O counts (Table 5-15).",
+   "risk": "safe"
+  },
+  {
+   "where": "With no hard memory controller, a 5CEBA5 design reaches external memory through a soft controller.",
+   "issue": "This is inferred from Figure 1 (B = no hard memory controller) and Table 6-1 (soft controller = half rate). The inference is sound.",
+   "risk": "safe"
+  },
+  {
+   "where": "| Size | 13 mm / 19 mm / 23 mm",
+   "issue": "The sources give the mm value only in parentheses under each package name in Table 5 ('(13 mm)' etc.) and do not say what dimension it is. Calling it 'Size' is reasonable.",
+   "risk": "safe"
+  }
+ ],
+ "misleading_or_missing": [
+  {
+   "issue": "The draft says CvP uses the PCIe hard IP and that the B option has no hard PCIe, but it never states the consequence: CvP is not available on a 5CEBA5. Handbook Table 7-1 allows partial reconfiguration only with FPP x16 and CvP. So on a 5CEBA5 with the SC suffix, partial reconfiguration would be limited to FPP x16. The draft leaves the reader to work this out.",
+   "severity": "minor"
+  },
+  {
+   "issue": "In the migration paragraph, the I/O counts are given, but there is no explicit warning about F484. A 5CEBA5 F23 design that uses more than 224 user I/Os cannot move to A2, A4 or A9 in F484, because those have 224. Per Table 5-15, A9 F484 has bank 7A = 64 versus 80 on A5. A buyer substituting a 5CEBA9 or 5CEBA4 for a fully used F23 board could get this wrong.",
+   "severity": "minor"
+  },
+  {
+   "issue": "The sentence 'one migration path across member codes A2, A4, A5, A7 and A9 in the U484 and F484 packages' could be read as a single path. The figure shows one path per package: a U484 arrow from A2 to A9 and a separate F484 arrow from A2 to A9. The path does not cross between packages. Later text ('in the same package') makes this clear enough.",
+   "severity": "minor"
+  },
+  {
+   "issue": "The draft lists the ES and SC suffixes without the overview's note on SC: 'For device availability and ordering, contact your local Altera sales representatives.' The general 'confirm an exact code' advice partly covers this.",
+   "severity": "minor"
+  }
+ ],
+ "could_not_verify": [
+  "In handbook Table 5-35, the A5 rows in the text layer list only the Top, Right and Bottom sides (A2/A4 also list a Left side). I could not see whether a Left-side row for A5 was lost in extraction. Supporting the sums as extracted: the F484 total of 60/60 matches the A5 maximum of 60 in overview Table 4, and the revision history says the A5 LVDS maximum was corrected 'from 84 to 60'.",
+  "Distributor-site facts (listed ordering codes, existing pages) were taken as given, as instructed."
+ ],
+ "notes": "Every number checked matches the sources. Overview Table 4 for A5: LE 77K, ALM 29,080, registers 116,320, M10K 4,460, MLAB 424, DSP 150, 18x18 300, PLL 6, GPIO 240, LVDS 60/60. Total memory 4,884 Kb matches overview Table 18 and handbook Table 2-1. Package plan for A5 (overview Table 5 and handbook Table 5-1): M383 175, U484 224, F484 240. Migration I/O counts: U484 A2/A4/A5 224 and A7/A9 240; F484 A2/A4/A9 224 and A5/A7 240. Handbook Table 5-15 A5 bank counts: M383 16/21/38/16/14/39/31 = 175; U484 16/32/48/16/32/48/32 = 224; F484 16/32/48/16/16/80/32 = 240. Only banks 5B and 7A differ between U484 and F484. Handbook Table 5-35 LVDS sums for A5: M383 TX 15+7+16 = 38, RX 19+8+21 = 48; U484 20+12+24 = 56 for both TX and RX; F484 28+8+24 = 60 for both. The 'does not include dedicated clock pins' wording matches line 8522. Figure 1 ordering-code fields match: B/F definitions verbatim, E = Enhanced logic/memory, A5 = 77K, F/U/M package types, 13 = 383 pins (MBGA), 19 = 484 (UBGA), 23 = 484 (FBGA), C/I/A junction temperatures, speed grades 6 (fastest)/7/8, and the N/ES/SC suffixes. In the Figure 5-1 image, U484 and F484 each run A2 to A9. M383 has a blue A2-A4 path and a red A2-A5 path, which the caption limits to 'up to 175 GPIOs for the M383 package' and says is 'not shown in the Intel Quartus Prime software Pin Migration View'. Also confirmed: Table 6-1 (DDR3/DDR2/LPDDR2, hard = full rate, soft = half rate); the configuration options in overview Table 2; CvP using the 'PCIe hard IP block interface' (handbook line 12296); partial reconfiguration only with the SC suffix (Table 7-1 note 19); and the variant description quoted from overview Table 3. The one inaccuracy found is the minor framing of the Figure 5-1 caption quote."
+}

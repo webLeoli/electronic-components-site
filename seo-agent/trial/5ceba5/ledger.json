@@ -1,0 +1,1116 @@
+{
+ "sentences": [
+  {
+   "sentence": "The 5CEBA5 is the member of Altera's Cyclone V E family with 77K logic elements (member code A5), built on TSMC's 28 nm low-power process.",
+   "kind": "fact",
+   "facts": [
+    "code.member",
+    "res.le_k",
+    "family.process"
+   ]
+  },
+  {
+   "sentence": "Altera describes the E variant as \"optimized for the lowest system cost and power requirement for a wide spectrum of general logic and DSP applications\".",
+   "kind": "fact",
+   "facts": [
+    "family.variant_desc"
+   ]
+  },
+  {
+   "sentence": "Check the letter after the E before you order.",
+   "kind": "editorial",
+   "facts": []
+  },
+  {
+   "sentence": "In the manufacturer's ordering code, B means \"No hard PCIe or hard memory controller\" and F means \"No hard PCIe and maximum 2 hard memory controllers\".",
+   "kind": "fact",
+   "facts": [
+    "code.hardip_B",
+    "code.hardip_F"
+   ]
+  },
+  {
+   "sentence": "So the 5CEBA5 is the version without a hard memory controller, and the 5CEFA5 is the same member code with the F option.",
+   "kind": "fact",
+   "facts": [
+    "code.hardip_B",
+    "code.hardip_F",
+    "code.member"
+   ]
+  },
+  {
+   "sentence": "These are the manufacturer's maximum counts for member code A5; the total embedded memory figure is taken from the handbook.",
+   "kind": "fact",
+   "facts": [
+    "res.alm",
+    "mem.embedded"
+   ]
+  },
+  {
+   "sentence": "User I/O and LVDS counts depend on the package, as the package section below shows.",
+   "kind": "fact",
+   "facts": [
+    "pkg.plan",
+    "io.lvds"
+   ]
+  },
+  {
+   "sentence": "An orderable code is the base device followed by a package type, a package code, a temperature grade, a speed grade and an optional suffix.",
+   "kind": "fact",
+   "facts": [
+    "code.package_codes",
+    "code.temp_C",
+    "code.speed_grades",
+    "code.suffix_N"
+   ]
+  },
+  {
+   "sentence": "Here is 5CEBA5F23C8N, one of the codes listed on this page, field by field.",
+   "kind": "fact",
+   "facts": [
+    "site.codes"
+   ]
+  },
+  {
+   "sentence": "Other values appear in the same positions: package types U (Ultra FineLine BGA, UBGA) and M (Micro FineLine BGA, MBGA), temperature grades I (Industrial, TJ = -40° C to 100° C) and A (Automotive, TJ = -40° C to 125° C), speed grades 6 (fastest), 7 and 8, and the suffixes ES (engineering sample) and SC (internal scrubbing support).",
+   "kind": "fact",
+   "facts": [
+    "code.pkg_U",
+    "code.pkg_M",
+    "code.temp_I",
+    "code.temp_A",
+    "code.speed_grades",
+    "code.speed_6",
+    "code.suffix_ES",
+    "code.suffix_SC"
+   ]
+  },
+  {
+   "sentence": "The manufacturer's figure lists what each position can mean across the Cyclone V E family; it does not show which combinations were produced for the 5CEBA5, so confirm an exact code before you design it in.",
+   "kind": "editorial",
+   "facts": []
+  },
+  {
+   "sentence": "The package plan gives member code A5 three packages.",
+   "kind": "fact",
+   "facts": [
+    "pkg.plan"
+   ]
+  },
+  {
+   "sentence": "The LVDS figures are true LVDS channels, added up over the sides of the device, and do not include dedicated clock pins.",
+   "kind": "fact",
+   "facts": [
+    "io.lvds",
+    "io.lvds_note",
+    "derived.lvds_totals"
+   ]
+  },
+  {
+   "sentence": "U19 and F23 are easy to confuse because both have 484 pins.",
+   "kind": "fact",
+   "facts": [
+    "code.package_codes"
+   ]
+  },
+  {
+   "sentence": "They are different packages: 19 mm against 23 mm, and the I/O count differs in bank 5B (32 in U484, 16 in F484) and bank 7A (48 in U484, 80 in F484).",
+   "kind": "fact",
+   "facts": [
+    "pkg.plan",
+    "io.banks"
+   ]
+  },
+  {
+   "sentence": "A board laid out for one of these packages does not accept the other, so treat U19 and F23 codes as different parts even when the rest of the code matches.",
+   "kind": "inference",
+   "facts": [
+    "pkg.plan",
+    "code.package_codes"
+   ]
+  },
+  {
+   "sentence": "FPGACenter currently lists 5CEBA5 ordering codes in the F23 and U19 packages.",
+   "kind": "fact",
+   "facts": [
+    "site.codes"
+   ]
+  },
+  {
+   "sentence": "**Another density in the same package.** The Cyclone V handbook's vertical-migration figure shows a migration path across member codes A2, A4, A5, A7 and A9 in each of the U484 and F484 packages.",
+   "kind": "fact",
+   "facts": [
+    "fig.migration"
+   ]
+  },
+  {
+   "sentence": "For a 5CEBA5 board in either package, that makes the [5CEBA2](/fpga/5ceba2), [5CEBA4](/fpga/5ceba4), [5CEBA7](/fpga/5ceba7) and [5CEBA9](/fpga/5ceba9) the documented candidates in the same package.",
+   "kind": "fact",
+   "facts": [
+    "fig.migration",
+    "site.siblings"
+   ]
+  },
+  {
+   "sentence": "User I/O counts change along the path: in U484, 224 on A2, A4 and A5 and 240 on A7 and A9; in F484, 224 on A2, A4 and A9 and 240 on A5 and A7.",
+   "kind": "fact",
+   "facts": [
+    "pkg.plan_all"
+   ]
+  },
+  {
+   "sentence": "It follows that a 5CEBA5 design in F484 that uses more than 224 user I/Os cannot move to A2, A4 or A9.",
+   "kind": "inference",
+   "facts": [
+    "pkg.plan_all"
+   ]
+  },
+  {
+   "sentence": "Equal totals can hide different banks: in U484, bank 5B has 32 I/Os on A5 and 48 on A7 and A9; in F484, bank 7A has 80 I/Os on A5 and 64 on A9.",
+   "kind": "fact",
+   "facts": [
+    "io.banks_path"
+   ]
+  },
+  {
+   "sentence": "A migration therefore has to fit bank by bank, and the candidate's other resources need the same comparison.",
+   "kind": "editorial",
+   "facts": []
+  },
+  {
+   "sentence": "The handbook adds that you can also migrate across densities in the same package \"if the devices have the same dedicated pins, configuration pins, and power pins\", and it directs you to the Pin Migration View in the Quartus Prime Pin Planner to verify a migration.",
+   "kind": "fact",
+   "facts": [
+    "mig.rule",
+    "mig.verify"
+   ]
+  },
+  {
+   "sentence": "In the M383 package the figure shows a path between A2 and A4, and a second path that reaches A5 only for designs using no more than 175 I/Os; the handbook adds that this second path is not shown in the Pin Migration View.",
+   "kind": "fact",
+   "facts": [
+    "fig.migration",
+    "mig.red",
+    "mig.red_view"
+   ]
+  },
+  {
+   "sentence": "**A 5CEFA5 in place of a 5CEBA5.** The ordering code separates the two only by the embedded hard IP field.",
+   "kind": "fact",
+   "facts": [
+    "code.hardip_B",
+    "code.hardip_F"
+   ]
+  },
+  {
+   "sentence": "The documents cited here do not say whether an F device can be fitted in a B design without other changes, so do not assume it; check the migration in Quartus Prime or ask the manufacturer first.",
+   "kind": "editorial",
+   "facts": []
+  },
+  {
+   "sentence": "**Another speed or temperature grade.** The ordering code defines the grades, but the documents cited here do not say when one grade may stand in for another.",
+   "kind": "editorial",
+   "facts": []
+  },
+  {
+   "sentence": "That depends on your design's timing margins and qualification requirements, so settle it with your own engineering team before you accept an alternate.",
+   "kind": "editorial",
+   "facts": []
+  },
+  {
+   "sentence": "**U19 for F23, or the reverse.** These are different packages and are not interchangeable on an existing board.",
+   "kind": "inference",
+   "facts": [
+    "pkg.plan",
+    "code.package_codes"
+   ]
+  },
+  {
+   "sentence": "With no hard memory controller, a 5CEBA5 design reaches external memory through a soft controller.",
+   "kind": "inference",
+   "facts": [
+    "code.hardip_B",
+    "mem.standards"
+   ]
+  },
+  {
+   "sentence": "The handbook lists DDR3, DDR2 and LPDDR2 SDRAM for the Cyclone V family, at half rate with a soft memory controller and full rate with a hard one.",
+   "kind": "fact",
+   "facts": [
+    "mem.standards"
+   ]
+  },
+  {
+   "sentence": "For configuration, Altera lists active serial (AS) x1 and x4, passive serial (PS), JTAG, and fast passive parallel (FPP) x8 and x16 configuration options for the family.",
+   "kind": "fact",
+   "facts": [
+    "family.config_options"
+   ]
+  },
+  {
+   "sentence": "The handbook also describes configuration via protocol (CvP), which it presents as using the PCIe hard IP block; the B option has no hard PCIe, so do not plan on CvP for a 5CEBA5.",
+   "kind": "inference",
+   "facts": [
+    "cfg.cvp",
+    "code.hardip_B"
+   ]
+  },
+  {
+   "sentence": "Partial reconfiguration is available on Cyclone V E parts that carry the SC suffix in the part number, and the handbook refers you to the manufacturer's sales representatives for their availability.",
+   "kind": "fact",
+   "facts": [
+    "cfg.partial",
+    "cfg.partial_avail"
+   ]
+  },
+  {
+   "sentence": "The handbook's configuration table marks partial reconfiguration as supported only in the FPP (16 bits) and CvP (PCIe) modes.",
+   "kind": "fact",
+   "facts": [
+    "cfg.partial_modes"
+   ]
+  },
+  {
+   "sentence": "The figures on this page were checked against these revisions on 15 December 2026.",
+   "kind": "editorial",
+   "facts": []
+  },
+  {
+   "sentence": "Altera states that the device information in its overview is correct at the time of publication, so confirm against the current revision before you commit a design.",
+   "kind": "fact",
+   "facts": [
+    "family.disclaimer"
+   ]
+  }
+ ],
+ "facts_used": {
+  "cfg.cvp": {
+   "value": "The CvP mode offers the fastest configuration rate and flexibility with the easy-to-use PCIe hard IP block interface.",
+   "quote": "The CvP mode offers the fastest configuration rate and flexibility with the easy-to-use PCIe hard IP block interface.",
+   "source": "CV-5V2",
+   "where": "below Table 7-1",
+   "by": "rule: literal sentence"
+  },
+  "cfg.partial": {
+   "value": "The partial reconfiguration feature is available for Cyclone V E, GX, SE, and SX devices with the \"SC\" suffix in the part number.",
+   "quote": "The partial reconfiguration feature is available for Cyclone V E, GX, SE, and SX devices with the \"SC\" suffix in the part number.",
+   "source": "CV-5V2",
+   "where": "Table 7-1, note 19",
+   "by": "rule: literal sentence"
+  },
+  "cfg.partial_avail": {
+   "value": "For device availability and ordering, contact your local Intel sales representatives.",
+   "quote": "For device availability and ordering, contact your local Intel sales representatives.",
+   "source": "CV-5V2",
+   "where": "Table 7-1, note 19",
+   "by": "rule: literal sentence"
+  },
+  "cfg.partial_modes": {
+   "value": [
+    "FPP 16 bits",
+    "CvP (PCIe)"
+   ],
+   "quote": "AS through the 1 bit, 4 100 — Yes Yes — Yes; PS through 1 bit 125 125 Yes Yes — —; 8 bits 125 — Yes Yes —; 16 bits 125 — Yes Yes Yes; CvP (PCIe) x1, x2, — — Yes Yes Yes —; JTAG 1 bit 33 33 — — — —",
+   "source": "CV-5V2",
+   "where": "Table 7-1, column Partial Reconfiguration",
+   "by": "rule: fifth cell of each mode row; column order checked against the header"
+  },
+  "code.family": {
+   "value": "Cyclone V",
+   "code": "5C",
+   "quote": "5C : Cyclone V",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.hardip_B": {
+   "value": "No hard PCIe or hard memory controller",
+   "code": "B",
+   "quote": "B : No hard PCIe or hard memory controller",
+   "parts": [
+    "B : No hard PCIe or hard",
+    "memory controller"
+   ],
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string on two adjacent lines"
+  },
+  "code.hardip_F": {
+   "value": "No hard PCIe and maximum 2 hard memory controllers",
+   "code": "F",
+   "quote": "F : No hard PCIe and maximum 2 hard memory controllers",
+   "parts": [
+    "F : No hard PCIe and maximum",
+    "2 hard memory controllers"
+   ],
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string on two adjacent lines"
+  },
+  "code.member": {
+   "value": "77K logic elements",
+   "code": "A5",
+   "quote": "A5 : 77K logic elements",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.package_codes": {
+   "value": {
+    "FBGA": {
+     "17": "256",
+     "23": "484",
+     "27": "672",
+     "31": "896"
+    },
+    "UBGA": {
+     "15": "324",
+     "19": "484"
+    },
+    "MBGA": {
+     "13": "383",
+     "15": "484"
+    }
+   },
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "quote": "FBGA Package Type 17 : 256 pins 23 : 484 pins 27 : 672 pins 31 : 896 pins; UBGA Package Type 15 : 324 pins 19 : 484 pins; MBGA Package Type 13 : 383 pins 15 : 484 pins",
+   "parts": [
+    "FBGA Package Type",
+    "UBGA Package Type",
+    "MBGA Package Type",
+    "17 : 256 pins",
+    "23 : 484 pins",
+    "27 : 672 pins",
+    "31 : 896 pins",
+    "15 : 324 pins",
+    "19 : 484 pins",
+    "13 : 383 pins",
+    "15 : 484 pins"
+   ],
+   "by": "rule: 'NN : NNN pins' entries in line order under each heading"
+  },
+  "code.pkg_F": {
+   "value": "FineLine BGA (FBGA)",
+   "code": "F",
+   "quote": "F : FineLine BGA (FBGA)",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.pkg_M": {
+   "value": "Micro FineLine BGA (MBGA)",
+   "code": "M",
+   "quote": "M : Micro FineLine BGA (MBGA)",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.pkg_U": {
+   "value": "Ultra FineLine BGA (UBGA)",
+   "code": "U",
+   "quote": "U : Ultra FineLine BGA (UBGA)",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.speed_6": {
+   "value": "6 (fastest)",
+   "code": "6",
+   "quote": "6 (fastest)",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.speed_grades": {
+   "value": [
+    "6",
+    "7",
+    "8"
+   ],
+   "quote": "6 (fastest) / 7 / 8",
+   "parts": [
+    "6 (fastest)",
+    "A9 : 301K logic elements 15 : 324 pins 7",
+    "19 : 484 pins 8"
+   ],
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: column under 'FPGA Fabric Speed Grade'"
+  },
+  "code.suffix_ES": {
+   "value": "Engineering sample",
+   "code": "ES",
+   "quote": "ES : Engineering sample",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.suffix_N": {
+   "value": "Lead-free packaging",
+   "code": "N",
+   "quote": "N : Lead-free packaging",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.suffix_SC": {
+   "value": "Internal scrubbing support",
+   "code": "SC",
+   "quote": "SC : Internal scrubbing support",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.temp_A": {
+   "value": "Automotive (TJ = -40° C to 125° C)",
+   "code": "A",
+   "quote": "A : Automotive (TJ = -40° C to 125° C)",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.temp_C": {
+   "value": "Commercial (TJ = 0° C to 85° C)",
+   "code": "C",
+   "quote": "C : Commercial (TJ = 0° C to 85° C)",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.temp_I": {
+   "value": "Industrial (TJ = -40° C to 100° C)",
+   "code": "I",
+   "quote": "I : Industrial (TJ = -40° C to 100° C)",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "code.variant": {
+   "value": "Enhanced logic/memory",
+   "code": "E",
+   "quote": "E : Enhanced logic/memory",
+   "source": "CV-51001",
+   "where": "Figure 1",
+   "by": "rule: literal legend string"
+  },
+  "derived.lvds_totals": {
+   "value": {
+    "M383": {
+     "tx": "38",
+     "rx": "48"
+    },
+    "U484": {
+     "tx": "56",
+     "rx": "56"
+    },
+    "F484": {
+     "tx": "60",
+     "rx": "60"
+    }
+   },
+   "source": "derived",
+   "where": "sum of sides in Table 5-35",
+   "quote": "Top 15 19; 383-pin Micro FineLine BGA Right 7 8; Bottom 16 21 | Top 20 20; A5 484-pin Ultra FineLine BGA Right 12 12; Bottom 24 24 | Top 28 28; 484-pin FineLine BGA Right 8 8; Bottom 24 24",
+   "by": "rule: addition; largest total checked against Table 4"
+  },
+  "family.config_options": {
+   "value": "Active serial (AS) x1 and x4, passive serial (PS), JTAG, and fast passive parallel (FPP) x8 and x16 configuration options",
+   "quote": "Active serial (AS) x1 and x4, passive serial (PS), JTAG, and fast passive parallel (FPP) x8 and x16 configuration options",
+   "source": "CV-51001",
+   "where": "Table 2",
+   "by": "rule: literal sentence"
+  },
+  "family.disclaimer": {
+   "value": "The information in this section is correct at the time of publication. For the latest information and to get more details, refer to the Altera Product Selector.",
+   "quote": "The information in this section is correct at the time of publication. For the latest information and to get more details, refer to the Altera Product Selector.",
+   "source": "CV-51001",
+   "where": "Cyclone V E section",
+   "by": "rule: literal sentence"
+  },
+  "family.process": {
+   "value": "TSMC's 28-nm low-power (28LP) process technology",
+   "quote": "TSMC's 28-nm low-power (28LP) process technology",
+   "source": "CV-51001",
+   "where": "Table 2",
+   "by": "rule: literal sentence"
+  },
+  "family.variant_desc": {
+   "value": "Optimized for the lowest system cost and power requirement for a wide spectrum of general logic and DSP applications",
+   "quote": "Optimized for the lowest system cost and power requirement for a wide spectrum of general logic and DSP applications",
+   "source": "CV-51001",
+   "where": "Table 3",
+   "by": "rule: literal sentence"
+  },
+  "fig.migration": {
+   "value": {
+    "U484": [
+     "A2",
+     "A4",
+     "A5",
+     "A7",
+     "A9"
+    ],
+    "F484": [
+     "A2",
+     "A4",
+     "A5",
+     "A7",
+     "A9"
+    ],
+    "M383": [
+     "A2",
+     "A4"
+    ],
+    "M383_red": [
+     "A2",
+     "A4",
+     "A5"
+    ],
+    "F256": [
+     "A2",
+     "A4"
+    ],
+    "U324": [
+     "A2",
+     "A4"
+    ],
+    "F672": [
+     "A7",
+     "A9"
+    ],
+    "F896": [
+     "A7",
+     "A9"
+    ]
+   },
+   "source": "CV-5V2",
+   "where": "Figure 5-1",
+   "quote": "Figure 5-1: Vertical Migration Capability Across Cyclone V Device Packages and Densities",
+   "by": "AI: read from the rendered figure (PDF page 110). The shading is not in the text layer, so no rule can confirm it.",
+   "needs_human": true
+  },
+  "io.banks": {
+   "value": {
+    "3A": {
+     "M383": "16",
+     "U484": "16",
+     "F484": "16"
+    },
+    "3B": {
+     "M383": "21",
+     "U484": "32",
+     "F484": "32"
+    },
+    "4A": {
+     "M383": "38",
+     "U484": "48",
+     "F484": "48"
+    },
+    "5A": {
+     "M383": "16",
+     "U484": "16",
+     "F484": "16"
+    },
+    "5B": {
+     "M383": "14",
+     "U484": "32",
+     "F484": "16"
+    },
+    "6A": {
+     "M383": "—",
+     "U484": "—",
+     "F484": "—"
+    },
+    "7A": {
+     "M383": "39",
+     "U484": "48",
+     "F484": "80"
+    },
+    "8A": {
+     "M383": "31",
+     "U484": "32",
+     "F484": "32"
+    },
+    "Total": {
+     "M383": "175",
+     "U484": "224",
+     "F484": "240"
+    }
+   },
+   "quote": "3A 16 16 16 16 16 16 16 32 16 16 16 32; 3B 21 32 32 32 32 32 32 48 32 32 32 48; 4A 38 48 48 48 48 48 80 80 48 48 80 80; I/O 5A 16 16 16 16 16 16 16 32 16 16 16 32; Bank 5B 14 32 16 16 48 16 64 48 48 16 32 48; 6A — — — 32 — — 16 80 — — 48 80; 7A 39 48 80 48 48 80 80 80 48 64 80 80; 8A 31 32 32 32 32 32 32 80 32 32 32 80; Total 175 224 240 240 240 240 336 480 240 224 336 480; Package M383 U484 F484 M484 U484 F484 F672 F896 U484 F484 F672 F896",
+   "header": "M383 U484 F484",
+   "source": "CV-5V2",
+   "where": "Table 5-15, columns under A5",
+   "by": "rule: row by bank, column by package header; bank sum checked against Total row"
+  },
+  "io.banks_path": {
+   "value": {
+    "A5": {
+     "M383": {
+      "3A": "16",
+      "3B": "21",
+      "4A": "38",
+      "5A": "16",
+      "5B": "14",
+      "6A": "—",
+      "7A": "39",
+      "8A": "31",
+      "Total": "175"
+     },
+     "U484": {
+      "3A": "16",
+      "3B": "32",
+      "4A": "48",
+      "5A": "16",
+      "5B": "32",
+      "6A": "—",
+      "7A": "48",
+      "8A": "32",
+      "Total": "224"
+     },
+     "F484": {
+      "3A": "16",
+      "3B": "32",
+      "4A": "48",
+      "5A": "16",
+      "5B": "16",
+      "6A": "—",
+      "7A": "80",
+      "8A": "32",
+      "Total": "240"
+     }
+    },
+    "A7": {
+     "M484": {
+      "3A": "16",
+      "3B": "32",
+      "4A": "48",
+      "5A": "16",
+      "5B": "16",
+      "6A": "32",
+      "7A": "48",
+      "8A": "32",
+      "Total": "240"
+     },
+     "U484": {
+      "3A": "16",
+      "3B": "32",
+      "4A": "48",
+      "5A": "16",
+      "5B": "48",
+      "6A": "—",
+      "7A": "48",
+      "8A": "32",
+      "Total": "240"
+     },
+     "F484": {
+      "3A": "16",
+      "3B": "32",
+      "4A": "48",
+      "5A": "16",
+      "5B": "16",
+      "6A": "—",
+      "7A": "80",
+      "8A": "32",
+      "Total": "240"
+     },
+     "F672": {
+      "3A": "16",
+      "3B": "32",
+      "4A": "80",
+      "5A": "16",
+      "5B": "64",
+      "6A": "16",
+      "7A": "80",
+      "8A": "32",
+      "Total": "336"
+     },
+     "F896": {
+      "3A": "32",
+      "3B": "48",
+      "4A": "80",
+      "5A": "32",
+      "5B": "48",
+      "6A": "80",
+      "7A": "80",
+      "8A": "80",
+      "Total": "480"
+     }
+    },
+    "A9": {
+     "U484": {
+      "3A": "16",
+      "3B": "32",
+      "4A": "48",
+      "5A": "16",
+      "5B": "48",
+      "6A": "—",
+      "7A": "48",
+      "8A": "32",
+      "Total": "240"
+     },
+     "F484": {
+      "3A": "16",
+      "3B": "32",
+      "4A": "48",
+      "5A": "16",
+      "5B": "16",
+      "6A": "—",
+      "7A": "64",
+      "8A": "32",
+      "Total": "224"
+     },
+     "F672": {
+      "3A": "16",
+      "3B": "32",
+      "4A": "80",
+      "5A": "16",
+      "5B": "32",
+      "6A": "48",
+      "7A": "80",
+      "8A": "32",
+      "Total": "336"
+     },
+     "F896": {
+      "3A": "32",
+      "3B": "48",
+      "4A": "80",
+      "5A": "32",
+      "5B": "48",
+      "6A": "80",
+      "7A": "80",
+      "8A": "80",
+      "Total": "480"
+     }
+    }
+   },
+   "quote": "3A 16 16 16 16 16 16 16 32 16 16 16 32; 3B 21 32 32 32 32 32 32 48 32 32 32 48; 4A 38 48 48 48 48 48 80 80 48 48 80 80; I/O 5A 16 16 16 16 16 16 16 32 16 16 16 32; Bank 5B 14 32 16 16 48 16 64 48 48 16 32 48; 6A — — — 32 — — 16 80 — — 48 80; 7A 39 48 80 48 48 80 80 80 48 64 80 80; 8A 31 32 32 32 32 32 32 80 32 32 32 80; Total 175 224 240 240 240 240 336 480 240 224 336 480; Package M383 U484 F484 M484 U484 F484 F672 F896 U484 F484 F672 F896",
+   "source": "CV-5V2",
+   "where": "Table 5-15",
+   "by": "rule: column groups derived from Table 5-1; each column's sum checked against its Total and Table 5-1"
+  },
+  "io.lvds": {
+   "value": {
+    "M383": {
+     "Top": {
+      "tx": "15",
+      "rx": "19"
+     },
+     "Right": {
+      "tx": "7",
+      "rx": "8"
+     },
+     "Bottom": {
+      "tx": "16",
+      "rx": "21"
+     }
+    },
+    "U484": {
+     "Top": {
+      "tx": "20",
+      "rx": "20"
+     },
+     "Right": {
+      "tx": "12",
+      "rx": "12"
+     },
+     "Bottom": {
+      "tx": "24",
+      "rx": "24"
+     }
+    },
+    "F484": {
+     "Top": {
+      "tx": "28",
+      "rx": "28"
+     },
+     "Right": {
+      "tx": "8",
+      "rx": "8"
+     },
+     "Bottom": {
+      "tx": "24",
+      "rx": "24"
+     }
+    }
+   },
+   "quote": "Top 15 19; 383-pin Micro FineLine BGA Right 7 8; Bottom 16 21 | Top 20 20; A5 484-pin Ultra FineLine BGA Right 12 12; Bottom 24 24 | Top 28 28; 484-pin FineLine BGA Right 8 8; Bottom 24 24",
+   "source": "CV-5V2",
+   "where": "Table 5-35, member code A5",
+   "by": "rule: side rows grouped by package name"
+  },
+  "io.lvds_note": {
+   "value": "The LVDS channel count does not include dedicated clock pins.",
+   "quote": "The LVDS channel count does not include dedicated clock pins.",
+   "source": "CV-5V2",
+   "where": "above Table 5-35",
+   "by": "rule: literal sentence"
+  },
+  "mem.embedded": {
+   "value": {
+    "m10k_blocks": "446",
+    "m10k_kb": "4,460",
+    "mlab_blocks": "679",
+    "mlab_kb": "424",
+    "total_kb": "4,884"
+   },
+   "header": "Table 2-1: Embedded Memory Capacity and Distribution in Cyclone V Devices",
+   "quote": "Cyclone V E A5 446 4,460 679 424 4,884",
+   "source": "CV-5V2",
+   "where": "Table 2-1, row Cyclone V E A5",
+   "by": "rule: last five cells of the row"
+  },
+  "mem.standards": {
+   "value": {
+    "DDR3 SDRAM": {
+     "hard": "Full rate",
+     "soft": "Half rate"
+    },
+    "DDR2 SDRAM": {
+     "hard": "Full rate",
+     "soft": "Half rate"
+    },
+    "LPDDR2 SDRAM": {
+     "hard": "Full rate",
+     "soft": "Half rate"
+    }
+   },
+   "quote": "DDR3 SDRAM Full rate Half rate; DDR2 SDRAM Full rate Half rate; LPDDR2 SDRAM Full rate Half rate",
+   "header": "Memory Standard / Hard Memory Controller / Soft Memory Controller",
+   "source": "CV-5V2",
+   "where": "Table 6-1",
+   "by": "rule: three rows, fixed column order"
+  },
+  "mig.red": {
+   "value": "You can achieve the vertical migration shaded in red if you use only up to 175 GPIOs for the M383 package",
+   "quote": "You can achieve the vertical migration shaded in red if you use only up to 175 GPIOs for the M383 package",
+   "source": "CV-5V2",
+   "where": "Figure 5-1, note",
+   "by": "rule: literal sentence"
+  },
+  "mig.red_view": {
+   "value": "These migration paths are not shown in the Intel Quartus Prime software Pin Migration View.",
+   "quote": "These migration paths are not shown in the Intel Quartus Prime software Pin Migration View.",
+   "source": "CV-5V2",
+   "where": "Figure 5-1, note",
+   "by": "rule: literal sentence"
+  },
+  "mig.rule": {
+   "value": "You can also migrate your design across device densities in the same package option if the devices have the same dedicated pins, configuration pins, and power pins.",
+   "quote": "You can also migrate your design across device densities in the same package option if the devices have the same dedicated pins, configuration pins, and power pins.",
+   "source": "CV-5V2",
+   "where": "Figure 5-1, caption",
+   "by": "rule: literal sentence"
+  },
+  "mig.verify": {
+   "value": "To verify the pin migration compatibility, use the Pin Migration View window in the Intel Quartus Prime software Pin Planner.",
+   "quote": "To verify the pin migration compatibility, use the Pin Migration View window in the Intel Quartus Prime software Pin Planner.",
+   "source": "CV-5V2",
+   "where": "Figure 5-1, note",
+   "by": "rule: literal sentence"
+  },
+  "pkg.names": {
+   "value": {
+    "M383": "383-pin Micro FineLine BGA",
+    "U484": "484-pin Ultra FineLine BGA",
+    "F484": "484-pin FineLine BGA"
+   },
+   "quote": "383-pin Micro FineLine BGA; 484-pin Ultra FineLine BGA; 484-pin FineLine BGA",
+   "source": "CV-5V2",
+   "where": "Table 5-35, member code A5",
+   "by": "rule: package names on the A5 rows"
+  },
+  "pkg.plan": {
+   "value": {
+    "M383": {
+     "gpio": "175",
+     "body_mm": "13"
+    },
+    "U484": {
+     "gpio": "224",
+     "body_mm": "19"
+    },
+    "F484": {
+     "gpio": "240",
+     "body_mm": "23"
+    }
+   },
+   "quote": "A5 175 — — — 224 240 — —; (13 mm); (15 mm); (15 mm); (17 mm); (19 mm); (23 mm); (27 mm); (31 mm); M383 M484 U324 F256 U484 F484 F672 F896",
+   "header": "M383 (13 mm) M484 (15 mm) U324 (15 mm) F256 (17 mm) U484 (19 mm) F484 (23 mm) F672 (27 mm) F896 (31 mm)",
+   "source": "CV-51001",
+   "where": "Table 5, row A5",
+   "by": "rule: row by member code, column by package header"
+  },
+  "pkg.plan_all": {
+   "value": {
+    "A2": {
+     "M383": "223",
+     "M484": "—",
+     "U324": "176",
+     "F256": "128",
+     "U484": "224",
+     "F484": "224",
+     "F672": "—",
+     "F896": "—"
+    },
+    "A4": {
+     "M383": "223",
+     "M484": "—",
+     "U324": "176",
+     "F256": "128",
+     "U484": "224",
+     "F484": "224",
+     "F672": "—",
+     "F896": "—"
+    },
+    "A5": {
+     "M383": "175",
+     "M484": "—",
+     "U324": "—",
+     "F256": "—",
+     "U484": "224",
+     "F484": "240",
+     "F672": "—",
+     "F896": "—"
+    },
+    "A7": {
+     "M383": "—",
+     "M484": "240",
+     "U324": "—",
+     "F256": "—",
+     "U484": "240",
+     "F484": "240",
+     "F672": "336",
+     "F896": "480"
+    },
+    "A9": {
+     "M383": "—",
+     "M484": "—",
+     "U324": "—",
+     "F256": "—",
+     "U484": "240",
+     "F484": "224",
+     "F672": "336",
+     "F896": "480"
+    }
+   },
+   "source": "CV-51001",
+   "where": "Table 5",
+   "quote": "A2 223 — 176 128 224 224 — —; A4 223 — 176 128 224 224 — —; A5 175 — — — 224 240 — —; A7 — 240 — — 240 240 336 480; A9 — — — — 240 224 336 480; M383 M484 U324 F256 U484 F484 F672 F896",
+   "by": "rule: all member-code rows"
+  },
+  "res.alm": {
+   "value": "29,080",
+   "quote": "ALM 9,434 18,480 29,080 56,480 113,560",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.dsp_blocks": {
+   "value": "150",
+   "quote": "Variable-precision DSP 25 66 150 156 342",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.gpio_max": {
+   "value": "240",
+   "quote": "GPIO 224 224 240 480 480",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.hmc_max": {
+   "value": "2",
+   "quote": "Hard Memory Controller 1 1 2 2 2",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.le_k": {
+   "value": "77",
+   "quote": "Logic Elements (LE) (K) 25 49 77 150 301",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.lvds_rx_max": {
+   "value": "60",
+   "quote": "Receiver 56 56 60 120 120",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.lvds_tx_max": {
+   "value": "60",
+   "quote": "Transmitter 56 56 60 120 120",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.m10k_kb": {
+   "value": "4,460",
+   "quote": "Memory M10K 1,760 3,080 4,460 6,860 12,200",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.mlab_kb": {
+   "value": "424",
+   "quote": "(Kb) MLAB 196 303 424 836 1,717",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.mult_18x18": {
+   "value": "300",
+   "quote": "18 x 18 Multiplier 50 132 300 312 684",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.pll": {
+   "value": "6",
+   "quote": "PLL 4 4 6 7 8",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "res.registers": {
+   "value": "116,320",
+   "quote": "Register 37,736 73,920 116,320 225,920 454,240",
+   "source": "CV-51001",
+   "where": "Table 4, column A5",
+   "by": "rule: row by label, column by member-code header"
+  },
+  "site.codes": {
+   "value": [
+    "5CEBA5F23C8N",
+    "5CEBA5U19C7N",
+    "5CEBA5U19C8N"
+   ],
+   "source": "live",
+   "where": "links to /product/altera/ on the page",
+   "quote": "5CEBA5F23C8N, 5CEBA5U19C7N, 5CEBA5U19C8N",
+   "by": "rule: product links in the fetched HTML"
+  },
+  "site.siblings": {
+   "value": [
+    "/fpga/5ceba2",
+    "/fpga/5ceba4",
+    "/fpga/5ceba7",
+    "/fpga/5ceba9",
+    "/fpga/5cefa2",
+    "/fpga/5cefa4",
+    "/fpga/5cefa5",
+    "/fpga/5cefa7",
+    "/fpga/5cefa9"
+   ],
+   "source": "live",
+   "where": "links to /fpga/ on the page",
+   "quote": "/fpga/5ceba2, /fpga/5ceba4, /fpga/5ceba7, /fpga/5ceba9, /fpga/5cefa2, /fpga/5cefa4, /fpga/5cefa5, /fpga/5cefa7, /fpga/5cefa9",
+   "by": "rule: base-device links in the fetched HTML"
+  }
+ }
+}

@@ -1,0 +1,51 @@
+{
+  "verdict": "approve",
+  "claims_checked": 104,
+  "errors": [],
+  "unsupported": [
+    {
+      "where": "A board laid out for one of these packages does not accept the other, so treat U19 and F23 codes as different parts ... These are different packages and are not interchangeable on an existing board.",
+      "issue": "Neither source says this in words. It is inferred from the different body sizes (Table 5 / Table 5-1: U484 '(19 mm)', F484 '(23 mm)'), from the separate U484 and F484 columns in Figure 5-1, and from the different bank counts in Table 5-15. The inference is sound.",
+      "risk": "safe"
+    },
+    {
+      "where": "Hard memory controllers | None (B option); the count of 2 given for member code A5 applies to the F option",
+      "issue": "Overview Table 4 gives 'Hard Memory Controller ... A5 ... 2' and does not split it by option. Assigning the 2 to the F option is an inference from Figure 1 ('B : No hard PCIe or hard memory controller'; 'F : No hard PCIe and maximum 2 hard memory controllers'). The two are consistent.",
+      "risk": "safe"
+    },
+    {
+      "where": "the B option has no hard PCIe, so do not plan on CvP for a 5CEBA5",
+      "issue": "This is inferred from handbook text after Table 7-1 ('The CvP mode offers ... the easy-to-use PCIe hard IP block interface') together with Figure 1 ('B : No hard PCIe ...'). The sources never state it for the B option directly. The conclusion is conservative.",
+      "risk": "safe"
+    },
+    {
+      "where": "With no hard memory controller, a 5CEBA5 design reaches external memory through a soft controller.",
+      "issue": "Inferred from Table 6-1 (soft controller 'Half rate' for DDR3/DDR2/LPDDR2) and Figure 1 (B has no hard memory controller). The inference is reasonable.",
+      "risk": "safe"
+    },
+    {
+      "where": "that makes the [5CEBA2], [5CEBA4], [5CEBA7] and [5CEBA9] the documented candidates in the same package ... It follows that a 5CEBA5 design in F484 that uses more than 224 user I/Os cannot move to A2, A4 or A9.",
+      "issue": "Figure 5-1 shows member codes only. It does not show the B/F option, so naming the B-option parts is an inference. The page does frame them as candidates and points to the Pin Migration View. The 'it follows' statement is correct as a necessary condition (Table 5-1, F484 column: A2 224, A4 224, A5 240, A7 240, A9 224), but it is not sufficient (see misleading_or_missing).",
+      "risk": "safe"
+    }
+  ],
+  "misleading_or_missing": [
+    {
+      "issue": "Equal I/O totals hide different bank layouts. The draft says 'in U484, 224 on A2, A4 and A5', which suggests U484 migration among these three is I/O-neutral. Per-bank counts differ. Handbook Table 5-14 (A2/A4, U484) has bank '2A 16' and '5B 16'. Table 5-15 (A5, U484) has no 2A and '5B ... 32'. In F484, Table 5-15 gives A9 bank 7A = 64 against 80 on A5 ('7A      39          48          80 ... 64'). So a design can fit within the total and still fail on a bank. The page should say that bank-level (and per-side LVDS) assignments must also fit, not only the total. The Pin Migration View pointer partly covers this.",
+      "severity": "major"
+    },
+    {
+      "issue": "Other resources that shrink along the migration path are not mentioned. Overview Table 4 gives PLL 'A2 4, A4 4, A5 6'. Total LVDS in F484 is 56 on A2/A4/A9 (Table 5-35: A2/A4 20+4+8+24; A9 24+8+24) against 60 on A5. A substitute chosen on I/O count alone may not close the design.",
+      "severity": "minor"
+    },
+    {
+      "issue": "The draft notes that partial reconfiguration requires the SC suffix and is supported only in FPP x16 and CvP. It does not draw the combined consequence for this part: CvP is unavailable on B, so PR on a 5CEBA5 would need an SC-suffix code configured in FPP x16. None of the listed 5CEBA5 codes carry SC. This is helpful context, not an error.",
+      "severity": "minor"
+    }
+  ],
+  "could_not_verify": [
+    "The site facts (listed ordering codes and pages for other members) were not checked, as instructed.",
+    "Whether 5CEBA5F23C8N, 5CEBA5U19C7N and 5CEBA5U19C8N are actually produced combinations: the sources give only generic option lists. The draft correctly disclaims this."
+  ],
+  "notes": "Every number and label pairing I checked matches the sources. Overview Table 4 (A5 column): LE 77K; ALM 29,080; registers 116,320; M10K 4,460; MLAB 424; DSP 150; 18x18 300; PLL 6; GPIO 240; LVDS 60/60; HMC 2. Handbook Table 2-1: E A5 total 4,884 Kb. Overview Table 5 / handbook Table 5-1 (A5 row): M383 175, U484 224, F484 240, with sizes 13/19/23 mm. Handbook Table 5-35 (A5): M383 TX 15+7+16=38 and RX 19+8+21=48; U484 20+12+24=56 for both; F484 28+8+24=60 for both. Handbook Table 5-15 (A5): the three bank columns match and their sums (175/224/240) check. Figure 1 field meanings and Table 3 quote are verbatim. Figure 5-1, read from the rendered image: a blue arrow spans E A2 to A9 in both U484 and F484; in M383 a blue path covers A2-A4 and a red path runs A2-A5; the note reads 'up to 175 GPIOs for the M383 package ... These migration paths are not shown in the Intel Quartus Prime software Pin Migration View.' Table 6-1 rates and Table 7-1 PR marks (FPP 16 bits Yes, CvP Yes) match. Footnote (19) points to 'Intel sales representatives'; the draft's 'manufacturer's' wording is acceptable. Verdict: no errors and no risky or wrong compatibility claims, so approve under the rule. The major omission on bank-level migration is still strongly recommended for fixing."
+}
