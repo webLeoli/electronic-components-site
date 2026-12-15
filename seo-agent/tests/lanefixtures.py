@@ -305,7 +305,8 @@ TEMPLATE = {
                 {"cells": ["{pkg}", "{pkg.{pkg}.gpio}"], "each": {"pkg": ["P100", "P200"]}}]}},
             {"table": {"caption": "I/O banks of the {device}; a dash is a package it is not offered in",
                        "columns": ["Package", "User I/O", "First bank"], "rows": [
-                {"cells": ["{pkg}", "{pkg.{pkg}.gpio:d}", "{io.P200.bank_1}"], "each": {"pkg": ["P100", "P200"]}, "only": {"member": "M2"}}]}}]},
+                {"cells": ["{pkg}", "{pkg.{pkg}.gpio:d}", "{io.P200.bank_1}"], "each": {"pkg": ["P100", "P200"]}, "only": {"member": "M2"}}]}},
+            {"p": [{"basis": "facts", "text": "In its largest package the {device} gives {res.gpio} user I/O pins."}]}]},
         {"id": "migration", "heading": "Migrating from the {device}", "family_heading": "", "items": [
             {"all": True, "p": [
                 {"basis": "facts", "text": "In the P200 package the {device} has {io.P200.bank_1} pins in its first bank."},

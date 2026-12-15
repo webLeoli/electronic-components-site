@@ -9,6 +9,12 @@
         rollout dry-run. --draft also prints what still waits for a person (for review only);
         --live adds the new blocks to copies of the live pages and measures them the way the
         phase-1 detectors do; --out writes pages.json, ledger.json and a Markdown preview of every page.
+
+Three commands call a model (keys in DEEPSEEK_API_KEY and OPENAI_API_KEY; without them they say what is
+missing and call nothing). What they write is a proposal beside the family's files, never over them:
+  python -m seo_agent.content_lane locate <family folder>     task T10 -> locators.proposed.json
+  python -m seo_agent.content_lane write <family folder>      task T12 -> templates.proposed.json
+  python -m seo_agent.content_lane review <family folder>     task T13 -> review.json (two reviews)
 """
 import argparse
 import json
@@ -18,7 +24,9 @@ from pathlib import Path
 import shutil
 from urllib.parse import urlsplit
 
-from . import facts, product, templates
+import yaml
+
+from . import facts, product, review, tasks, templates
 from .document import Document
 from .sources import Snapshot, fetch_fluidtopics
 
@@ -166,12 +174,88 @@ def render(args):
     return 1 if other or stop or (waiting and not args.draft) else 0
 
 
+def _blocks(family, page_types_path):
+    """The content blocks registered for the family's page type."""
+    registry = yaml.safe_load(Path(page_types_path).read_text(encoding="utf-8"))
+    for page_type in registry["page_types"]:
+        if page_type["name"] == family["page_type"]:
+            return [{"id": b["id"], "title": b["title"]} for b in page_type["blocks"]]
+    raise SystemExit(f"page type {family['page_type']!r} is not registered: the content lane writes nothing for it")
+
+
+def model_task(args):
+    """locate | write | review. Returns the exit code: 0 done, 1 refused or stopped, 2 no model to call."""
+    from .. import db as dbm
+    from ..config import Config
+    from ..llm import BudgetExceeded, Router
+    cfg = Config(args.config)
+    family_dir = Path(args.family_dir)
+    family = yaml.safe_load((family_dir / "family.yaml").read_text(encoding="utf-8"))
+    wanted = {"locate": ["fact_topics", "fact_locators"], "write": ["content_templates"], "review": list(tasks.REVIEW_TASKS)}[args.command]
+    if args.command == "review" and tasks.reviewer_problems(cfg):
+        print("the review cannot run as configured:")
+        for line in tasks.reviewer_problems(cfg):
+            print("  ", line)
+        return 2
+    db_path = cfg.path("db_path")
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    router = Router(cfg, dbm.connect(str(db_path)))
+    missing = [task for task in wanted if not router.available(task)]
+    if missing:
+        keys = sorted({cfg["llm"]["providers"][cfg["llm"]["tiers"][cfg["llm"]["tasks"][t]["tier"]]["provider"]]["key_env"] for t in missing})
+        print(f"no model can be called for {', '.join(missing)}: set {', '.join(keys)} and the model names in config.yaml. Nothing was called.")
+        return 2
+    try:
+        if args.command == "locate":
+            domains, documents = facts.load_registry(args.registry)
+            docs, problems = facts.open_sources(family, domains, documents, args.snapshots)
+            proposal, table = tasks.locate_facts(router, family, facts.load_devices(args.devices), _blocks(family, args.page_types), docs,
+                                                 problems, facts.load_confirmations(family_dir, "confirmed"))
+            (family_dir / "locators.proposed.json").write_text(json.dumps(proposal, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(facts.summary(table))
+            print("wrote", family_dir / "locators.proposed.json", "- a person compares it with locators.json before it replaces it")
+            return 0 if table["facts"] else 1
+        table = facts.load(family_dir / "facts.json")
+        if args.command == "write":
+            template = tasks.write_templates(router, table, _blocks(family, args.page_types))
+            (family_dir / "templates.proposed.json").write_text(json.dumps(template, ensure_ascii=False, indent=1), encoding="utf-8")
+            print("the template rules accept it; wrote", family_dir / "templates.proposed.json")
+            return 0
+        template = json.loads((family_dir / "templates.json").read_text(encoding="utf-8"))
+        inferences = facts.load_confirmations(family_dir, "inferences")
+        rendered = templates.render(template, table, inferences)
+        before = templates.validate(template, table) or product.check(rendered, table, None, inferences)
+        if before:
+            print(f"not sent for review: {len(before)} problems of the rules come first, e.g. {before[0]}")
+            return 1
+        domains, documents = facts.load_registry(args.registry)
+        docs, _ = facts.open_sources(family, domains, documents, args.snapshots)
+        result = tasks.review_family(router, cfg, rendered, table, docs, review.load_registry(args.review_registry), args.seed)
+        out = Path(args.out or family_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "review.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"decision: {result['decision']}")
+        for r in result["reviews"]:
+            for o in r["packets"]:
+                print(f"  {r['task']} (attempt {r['attempts']}): {o['status']}, {o['statements']} statements, {o['planted']} planted, "
+                      f"{len(o['vetoes'])} vetoes, {len(o['opinions'])} remarks")
+                for line in o["problems"][:5] + [f"VETO {v['where']} on {v['page']}: {v['reason']}" for v in o["vetoes"]]:
+                    print("     ", line)
+        print("wrote", out / "review.json")
+        return 0 if result["decision"] == "clear" else 1
+    except (tasks.NeedsPerson, review.CannotPlant, BudgetExceeded, RuntimeError) as err:
+        print(f"stopped: {type(err).__name__}: {err}")
+        return 1
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="seo_agent.content_lane")
     ap.add_argument("--registry", default=str(ROOT / "content" / "registry" / "sources.yaml"))
     ap.add_argument("--devices", default=str(ROOT.parent / "src" / "data" / "fpga-base-devices.js"))
     ap.add_argument("--snapshots", default=str(ROOT / "data" / "sources"))
     ap.add_argument("--config", default=str(ROOT / "config.yaml"))
+    ap.add_argument("--page-types", default=str(ROOT / "content" / "registry" / "page_types.yaml"))
+    ap.add_argument("--review-registry", default=str(ROOT / "content" / "registry" / "review.yaml"))
     sub = ap.add_subparsers(dest="command", required=True)
     f = sub.add_parser("facts", help="build the fact table of one family")
     f.add_argument("family_dir")
@@ -189,10 +273,20 @@ def main(argv=None):
     r.add_argument("--live", action="store_true", help="measure the new blocks on copies of the live pages")
     r.add_argument("--siblings", type=int, default=40, help="with --live: how many other device pages to read for the type's template")
     r.add_argument("--out", help="folder for pages.json, ledger.json and the Markdown preview")
+    for name, text in (("locate", "task T10: a model proposes where each fact is printed"),
+                       ("write", "task T12: a model proposes the sentence templates"),
+                       ("review", "task T13: two reviews of the rendered pages")):
+        m = sub.add_parser(name, help=text)
+        m.add_argument("family_dir")
+        if name == "review":
+            m.add_argument("--seed", default="review", help="what the planted errors are drawn from")
+            m.add_argument("--out", help="folder for review.json (default: the family folder)")
     args = ap.parse_args(argv)
 
     if args.command == "render":
         return render(args)
+    if args.command in ("locate", "write", "review"):
+        return model_task(args)
 
     if args.command == "fetch":
         _, documents = facts.load_registry(args.registry)

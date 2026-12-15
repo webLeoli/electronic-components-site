@@ -143,6 +143,8 @@ class _Chat(_Json):
         if not script:
             return self.reply(400, {"error": {"message": f"The model `{body.get('model')}` does not exist", "type": "invalid_request_error"}})
         reply = script.pop(0)
+        if callable(reply):                              # a scripted model that reads the request
+            reply = reply(body)
         if isinstance(reply, int):
             return self.reply(reply, {"error": {"message": "scripted failure", "type": "invalid_request_error"}})
         usage = {"prompt_tokens": 1200, "completion_tokens": 150, "total_tokens": 1350}
@@ -156,7 +158,8 @@ class _Chat(_Json):
 
 
 class FakeLLM(Server):
-    """`replies[model]` is a queue of answers (text) or HTTP error codes."""
+    """`replies[model]` is a queue of answers (text), HTTP error codes, or functions of the request body
+    that return either."""
 
     def __init__(self):
         super().__init__(_Chat)

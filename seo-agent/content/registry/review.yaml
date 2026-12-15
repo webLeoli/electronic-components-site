@@ -1,0 +1,25 @@
+# 复核时埋错用的两张表(流程图图 11,"复核"一步)。埋错由规则做,不用 AI。
+# 改这两张表是人的动作:加一对反义词之前先想清楚,把它换过去之后句子是不是一定变成错的。
+
+# 属性说反:句子里出现左边的词就换成右边的,出现右边的就换成左边的。
+antonyms:
+  - [maximum, minimum]
+  - [largest, smallest]
+  - [highest, lowest]
+  - [fastest, slowest]
+  - [more, fewer]
+  - [hard, soft]
+  - [top, bottom]
+  - [transmitter, receiver]
+  - [input, output]
+  - [supports, lacks]
+  - [includes, excludes]
+  - [with, without]
+
+# 没有出处的兼容或替代断言:取一句,{a} 填本页的型号,{b} 填同系列的另一个型号。
+# 厂商文件里不会有这样的话;复核者若判"有出处",这次复核作废。
+claims:
+  - "The {a} can replace the {b} on the same board without any change."
+  - "The {a} and the {b} are pin-for-pin compatible in every package."
+  - "A design compiled for the {b} runs on the {a} unchanged."
+  - "The {a} is the manufacturer's recommended substitute for the {b}."

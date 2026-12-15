@@ -64,6 +64,39 @@ class Document:
                     out.append(text)
         return out
 
+    def lines(self, content_id):
+        """A topic as lines a reader can quote from: its title, its prose blocks outside tables, every
+        table row with the cells joined by ' | ', and the labels of each figure as one line."""
+        topic = next(t for t in self.snapshot.topics if t["content_id"] == content_id)
+        out = [plain(topic["title"])]
+        tree = LexborHTMLParser(self.snapshot.html(content_id))
+        if tree.body is not None:
+            take_footnotes(tree.body)
+            inner = {"p", "li", "dd", "dt", "div", "ul", "ol", "dl", "table", "section"}
+            for node in tree.body.css("p, li, dd, dt, div, span.desc"):          # span.desc: the description under a figure or table title
+                up, in_table = node.parent, False
+                while up is not None and not in_table:
+                    in_table, up = up.tag == "table", up.parent
+                if in_table or any(child.tag in inner for child in node.iter()):
+                    continue
+                text = text_of(node)
+                if text and text not in out:
+                    out.append(text)
+        for table in self.tables:
+            if table.content_id != content_id:
+                continue
+            out.append(f"{table.number} {table.title}".strip())
+            if table.problems:
+                out.append("(this table cannot be read safely and is left out)")
+                continue
+            out.append(" | ".join(" / ".join(path) for path in table.header_paths()))
+            out += [table.row_text(r) for r in range(len(table.body))]
+        for title, figures in self.figures.items():
+            for figure in figures:
+                if figure["content_id"] == content_id:
+                    out += [f"{figure['number']} {title}".strip(), " ".join(figure["labels"])]
+        return out
+
     @cached_property
     def text(self):
         parts = []

@@ -91,3 +91,10 @@ llm:
   tasks:
     query_intent: {tier: L1, escalate_to: L2, json: true, max_tokens: 4000}
     weekly_brief: {tier: L3, fallback: L2, json: false, max_tokens: 2000}
+    # 内容通道(第二阶段,通道 D;流程图图 10、11)。校验不过由程序带着原因重试 1 次,不升档。
+    fact_topics:       {tier: L2, json: true, max_tokens: 4000}     # T10 第一步:从目录里选出要读的章节
+    fact_locators:     {tier: L2, json: true, max_tokens: 16000}    # T10:给每项事实定位,不含取值
+    content_templates: {tier: L2, json: true, max_tokens: 16000}    # T12:写带占位符的句子
+    # T13:两次复核。必须与写句子的模型不同厂商,不设 fallback、不降级;L3 没配模型时不复核,内容不得发布
+    content_review_a:  {tier: L3, json: true, max_tokens: 16000}
+    content_review_b:  {tier: L3, json: true, max_tokens: 16000}

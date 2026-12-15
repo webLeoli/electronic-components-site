@@ -230,12 +230,13 @@ def test_a_row_is_left_out_when_the_document_says_not_offered_unless_a_dash_is_a
     plain_table, with_dash = [item["table"] for item in rendered["devices"]["axbm2"]["blocks"][1]["items"][:2]]
     assert plain_table["rows"] == [["P200", "200"]]                                  # the M2 devices are not offered in P100
     assert with_dash["rows"] == [["P100", "—", "90"], ["P200", "200", "90"]]
-    assert [item["table"]["rows"] for item in rendered["devices"]["axbm1"]["blocks"][1]["items"]] == [[["P100", "80"], ["P200", "120"]]]
+    assert [item["table"]["rows"] for item in rendered["devices"]["axbm1"]["blocks"][1]["items"][:-1]] == [[["P100", "80"], ["P200", "120"]]]
+    assert rendered["devices"]["axbm1"]["blocks"][1]["items"][-1] == {"p": ["In its largest package the AXBM1 gives 120 user I/O pins."]}
 
 
 def test_only_limits_a_row_to_the_devices_it_names(table):
     rendered = templates.render(fx.TEMPLATE, table)
-    assert len(rendered["devices"]["axfm2"]["blocks"][1]["items"]) == 2 and len(rendered["devices"]["axfm1"]["blocks"][1]["items"]) == 1
+    assert len(rendered["devices"]["axfm2"]["blocks"][1]["items"]) == 3 and len(rendered["devices"]["axfm1"]["blocks"][1]["items"]) == 2
 
 
 def test_what_waits_for_a_person_is_not_published(table):
@@ -524,7 +525,7 @@ def test_the_render_command(tmp_path, table, capsys):
     pages = json.loads((tmp_path / "out" / "pages.json").read_text(encoding="utf-8"))
     assert set(pages["devices"]) == {"axbm1", "axbm2", "axfm1", "axfm2"} and pages["family"]["blocks"][0]["id"] == "resources"
     assert (tmp_path / "out" / "preview" / "axbm1.md").read_text(encoding="utf-8").startswith("# AXBM1\n\n## AXBM1 resources")
-    assert len(json.loads((tmp_path / "out" / "ledger.json").read_text(encoding="utf-8"))) == 54
+    assert len(json.loads((tmp_path / "out" / "ledger.json").read_text(encoding="utf-8"))) == 58
     assert cli.main(nowhere + ["render", str(folder), "--draft"]) == 1
     assert "7 sentences or rows wait for a person" in capsys.readouterr().out
     broken = copy.deepcopy(fx.TEMPLATE)
