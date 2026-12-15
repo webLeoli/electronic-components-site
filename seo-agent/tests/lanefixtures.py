@@ -279,3 +279,40 @@ def take(tmp_path, portal, doc_id):
              "portal": "fluidtopics", "map_id": manifest["map_id"], "revision": manifest["revision"],
              "publication_id": str(manifest["publication_id"]), "digest": manifest["digest"], "status": "registered"}
     return entry, manifest
+
+
+# ----------------------------------------------------------------------------- sentence templates for the made-up family
+
+TEMPLATE = {
+    "family": "acme-alpha-x", "author": "test",
+    "blocks": [
+        {"id": "resources", "heading": "{device} resources", "family_heading": "The Alpha X family", "items": [
+            {"p": [
+                {"basis": "facts", "text": "The {device} has {res.le_k} logic elements, {res.alm} ALMs and {res.registers} registers."},
+                {"basis": "editorial", "text": "Read the row of the package you intend to buy."}]},
+            {"table": {"caption": "Resources of the {device}", "columns": ["Resource", "{device}"], "rows": [
+                {"cells": ["Logic elements", "{res.le_k}"]},
+                {"cells": ["Block memory", "{res.blk_kb}"]},
+                {"cells": ["Hard controllers", "{res.ctl}"]}]}},
+            {"p": [
+                {"basis": "facts", "text": "The manufacturer says: {family.process} ({family.process:doc})"},
+                {"basis": "facts", "text": "Its summary lists {family.core}."}]},
+            {"table": {"across": "devices", "caption": "Every device of the family",
+                       "columns": ["Device", "ALMs", "Block memory (Kb)"],
+                       "rows": [{"cells": ["{device}", "{res.alm}", "{res.blk_kb:n}"]}]}}]},
+        {"id": "packages", "heading": "{device} packages", "family_heading": "Packages", "items": [
+            {"table": {"caption": "User I/O of the {device} by package", "columns": ["Package", "User I/O"], "rows": [
+                {"cells": ["{pkg}", "{pkg.{pkg}.gpio}"], "each": {"pkg": ["P100", "P200"]}}]}},
+            {"table": {"caption": "I/O banks of the {device}; a dash is a package it is not offered in",
+                       "columns": ["Package", "User I/O", "First bank"], "rows": [
+                {"cells": ["{pkg}", "{pkg.{pkg}.gpio:d}", "{io.P200.bank_1}"], "each": {"pkg": ["P100", "P200"]}, "only": {"member": "M2"}}]}}]},
+        {"id": "migration", "heading": "Migrating from the {device}", "family_heading": "", "items": [
+            {"all": True, "p": [
+                {"basis": "facts", "text": "In the P200 package the {device} has {io.P200.bank_1} pins in its first bank."},
+                {"basis": "inference", "id": "bank-check", "from": ["io.P200.bank_1"],
+                 "text": "Migrating to another density has to be checked bank by bank."}]}]},
+        {"id": "ordering", "heading": "", "family_heading": "Reading an ordering code", "items": [
+            {"table": {"caption": "Positions of the code", "columns": ["Code", "Meaning"],
+                       "rows": [{"cells": ["B", "{code.option_B}"]}]}}]},
+    ],
+}

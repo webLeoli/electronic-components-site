@@ -124,6 +124,7 @@ def _cell(loc, doc):
     return Hit(value=value, raw=cell.raw, absent=absent, table=table, row=r, label_columns=label_columns,
                source=_base(doc, topic=table.topic, content_id=table.content_id, kind="cell",
                             where=f"{table.number} {table.title}".strip(), row=table.row_text(r),
+                            row_label=" | ".join(c.text for c in table.cells_in(r, label_columns)),
                             column=" / ".join(table.header_path(cols[0])), notes=list(cell.notes), unit=unit))
 
 

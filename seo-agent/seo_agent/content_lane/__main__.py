@@ -4,6 +4,11 @@
   python -m seo_agent.content_lane fetch <document id>                 take a snapshot of a registered document
   python -m seo_agent.content_lane tables <document id>                list the tables of a registered document
   python -m seo_agent.content_lane table <document id> "<title>"       print one table as the rules read it
+  python -m seo_agent.content_lane render <family folder> [--draft] [--live] [--out DIR]
+        validate the family's sentence templates, render every page, check the product and run the
+        rollout dry-run. --draft also prints what still waits for a person (for review only);
+        --live adds the new blocks to copies of the live pages and measures them the way the
+        phase-1 detectors do; --out writes pages.json, ledger.json and a Markdown preview of every page.
 """
 import argparse
 import json
@@ -13,7 +18,7 @@ from pathlib import Path
 import shutil
 from urllib.parse import urlsplit
 
-from . import facts
+from . import facts, product, templates
 from .document import Document
 from .sources import Snapshot, fetch_fluidtopics
 
@@ -64,11 +69,109 @@ def show(table):
     return "\n".join(lines)
 
 
+def sample(slugs, n):
+    """n of the slugs, evenly spread over the sorted list: the same sample every time."""
+    slugs = sorted(slugs)
+    return slugs if n >= len(slugs) else [slugs[i * len(slugs) // n] for i in range(n)]
+
+
+def live_words(slugs, config_path):
+    """The main text of the live device pages, read the way the phase-1 crawler reads a page."""
+    import time
+
+    from .. import fetch as site
+    from ..config import Config
+    from ..parse import parse
+    cfg = Config(config_path)
+    sess, out = site.session(cfg), {}
+    for slug in slugs:
+        url = f"{cfg['site']['base_url']}/fpga/{slug}"
+        r = site.get(sess, url, timeout=cfg["crawl"]["timeout"])
+        if r.status_code == 200:
+            out[slug] = parse(r.text, url)["text"].split()
+        else:
+            print(f"  {url}: HTTP {r.status_code}, left out of the comparison")
+        time.sleep(cfg["crawl"]["delay_ms"] / 1000)
+    return out, cfg
+
+
+def render(args):
+    """Returns the exit code: 0 when nothing stops the family, 1 otherwise."""
+    family_dir = Path(args.family_dir)
+    table = facts.load(family_dir / "facts.json")
+    template = json.loads((family_dir / "templates.json").read_text(encoding="utf-8"))
+    problems = templates.validate(template, table)
+    print(f"template: {len(problems)} problems")
+    for p in problems:
+        print("  ", p)
+    if problems:
+        return 1
+    inferences = facts.load_confirmations(family_dir, "inferences")
+    rendered = templates.render(template, table, inferences, publish=not args.draft)
+    try:
+        fresh = facts.build_family(family_dir, args.registry, args.devices, args.snapshots)
+    except Exception as err:                          # no snapshots here: say so, and check against the stored table only
+        fresh = None
+        print(f"documents not read again ({type(err).__name__}: {err}); values are checked against facts.json only")
+    found = product.check(rendered, table, fresh, inferences)
+    waiting = [p for p in found if p.startswith("P7 ")]
+    other = [p for p in found if not p.startswith("P7 ")]
+    print(f"rendered {'for review (draft)' if args.draft else 'as it would be published'}: "
+          f"{len(rendered['ledger'])} sentences and rows on {1 + len(rendered['devices'])} pages")
+    for slug, page in [("family", rendered["family"])] + list(rendered["devices"].items()):
+        print(f"  {slug:<10} {len(templates.page_text(page).split()):>5} words   blocks: {', '.join(b['id'] for b in page['blocks']) or '-'}")
+    print(f"product check: {len(other)} problems" + (f", and {len(waiting)} sentences or rows wait for a person" if waiting else ""))
+    for p in other:
+        print("  ", p)
+    dry = product.rollout(rendered, table, include_waiting=args.draft)
+    stop = list(dry["stop"])
+    print(f"rollout dry-run{' (as if everything waiting were confirmed)' if args.draft else ''}: {len(dry['stop'])} reasons to stop")
+    for line in dry["stop"]:
+        print("  ", line)
+    closest = [p for p in dry["pairs"] if p["facts_differing"]][:3]
+    for p in closest:
+        print(f"   closest pair that differs: {p['a']} / {p['b']}  {p['facts_differing']} of {p['facts_compared']} facts differ, "
+              f"text {p['similarity']:.2f} alike")
+    if args.live:
+        family = set(rendered["devices"])
+        others = sample([d["slug"] for d in facts.load_devices(args.devices) if d["slug"] not in family], args.siblings)
+        words, cfg = live_words(list(rendered["devices"]) + others, args.config)
+        rules = cfg["rules"]
+        live = product.against_live(rendered, {s: w for s, w in words.items() if s in family},
+                                    [w for s, w in words.items() if s not in family], rules["near_duplicate_similarity"],
+                                    rules["thin"]["template_share"], rules["thin"]["min_pages"], rules["thin"]["type_floor"],
+                                    {slug: d["base_part"] for slug, d in table["devices"].items()})
+        stop += live["stop"]
+        print(f"with the live pages ({len(live['pages'])} of the family and {len(words) - len(live['pages'])} other device pages read): "
+              f"{len(live['stop'])} reasons to stop, {len(live['remaining'])} things the approver has to see")
+        for line in live["stop"] + live["remaining"]:
+            print("  ", line)
+        print("   page        words            own words (type)   apart within the family")
+        for slug, m in sorted(live["pages"].items()):
+            a, b = m["today"], m["with_blocks"]
+            print(f"   {slug:<10} {a['words']:>5} -> {b['words']:>5}   {a['own_words']!s:>5} -> {b['own_words']!s:>5}     "
+                  f"{a['apart_in_family']:>5} -> {b['apart_in_family']:>5}")
+        for p in live["pairs"][:3]:
+            print(f"   most alike with the blocks: {p['a']} / {p['b']}  today {p['today']:.2f}, with the blocks {p['with_blocks']:.2f}")
+    if args.out:
+        out = Path(args.out)
+        (out / "preview").mkdir(parents=True, exist_ok=True)
+        (out / "pages.json").write_text(json.dumps({"family": rendered["family"], "devices": rendered["devices"]},
+                                                   ensure_ascii=False, indent=1), encoding="utf-8")
+        (out / "ledger.json").write_text(json.dumps(rendered["ledger"], ensure_ascii=False, indent=1), encoding="utf-8")
+        (out / "preview" / "family.md").write_text(templates.markdown(rendered["family"], table["site_family"]), encoding="utf-8")
+        for slug, page in rendered["devices"].items():
+            (out / "preview" / f"{slug}.md").write_text(templates.markdown(page, table["devices"][slug]["base_part"]), encoding="utf-8")
+        print("wrote", out)
+    return 1 if other or stop or (waiting and not args.draft) else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="seo_agent.content_lane")
     ap.add_argument("--registry", default=str(ROOT / "content" / "registry" / "sources.yaml"))
     ap.add_argument("--devices", default=str(ROOT.parent / "src" / "data" / "fpga-base-devices.js"))
     ap.add_argument("--snapshots", default=str(ROOT / "data" / "sources"))
+    ap.add_argument("--config", default=str(ROOT / "config.yaml"))
     sub = ap.add_subparsers(dest="command", required=True)
     f = sub.add_parser("facts", help="build the fact table of one family")
     f.add_argument("family_dir")
@@ -80,7 +183,16 @@ def main(argv=None):
     o = sub.add_parser("table", help="print one table as the rules read it")
     o.add_argument("document")
     o.add_argument("title")
+    r = sub.add_parser("render", help="validate the templates, render every page, check the product, run the rollout dry-run")
+    r.add_argument("family_dir")
+    r.add_argument("--draft", action="store_true", help="also print what still waits for a person; for review only")
+    r.add_argument("--live", action="store_true", help="measure the new blocks on copies of the live pages")
+    r.add_argument("--siblings", type=int, default=40, help="with --live: how many other device pages to read for the type's template")
+    r.add_argument("--out", help="folder for pages.json, ledger.json and the Markdown preview")
     args = ap.parse_args(argv)
+
+    if args.command == "render":
+        return render(args)
 
     if args.command == "fetch":
         _, documents = facts.load_registry(args.registry)

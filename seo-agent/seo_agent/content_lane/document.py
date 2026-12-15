@@ -14,8 +14,9 @@ BLOCK_TAGS = {"p", "li", "dd", "dt", "td", "th", "caption", "div", "span"}
 
 
 class Document:
-    def __init__(self, doc_id, snapshot):
+    def __init__(self, doc_id, snapshot, title="", url=""):
         self.id, self.snapshot = doc_id, snapshot
+        self.title, self.url = title, url              # as registered; a page cites the document by them
         self.revision = snapshot.manifest.get("revision")
         self.digest = snapshot.digest
 

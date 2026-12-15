@@ -49,7 +49,7 @@ def open_sources(family, domains, documents, snapshots_root):
             snapshot = Snapshot(Path(snapshots_root) / doc_id / str(entry.get("publication_id")))
         except SourceError:
             pass
-        doc = Document(doc_id, snapshot) if snapshot else None
+        doc = Document(doc_id, snapshot, entry.get("title") or "", entry.get("url") or "") if snapshot else None
         ok, why = check_source(entry, domains, snapshot, family.get("family"), lambda s, d=doc: d.text)
         if not ok:
             reasons[doc_id] = why
@@ -89,12 +89,17 @@ def expand(item):
     each = item.get("each")
     if not each:
         return [item]
+    rest = {k: v for k, v in item.items() if k != "each"}
+    return [_fill_some(rest, variables) for variables in combinations(each)]
+
+
+def combinations(each):
+    """The sets of variables an `each` stands for, in order."""
     axes = []
-    for names, values in each.items():
+    for names, values in (each or {}).items():
         names = names.split(",")
         axes.append([dict(zip(names, [v] if len(names) == 1 else v)) for v in values])
-    rest = {k: v for k, v in item.items() if k != "each"}
-    return [_fill_some(rest, {k: v for part in combo for k, v in part.items()}) for combo in itertools.product(*axes)]
+    return [{k: v for part in combo for k, v in part.items()} for combo in itertools.product(*axes)]
 
 
 def _fill_some(obj, variables):
@@ -336,25 +341,31 @@ def build(family, proposal, docs, source_problems, devices, confirmations=()):
     return {
         "family": family["key"], "site_family": family["family"], "vendor": family["vendor"],
         "sources_accepted": not source_problems, "source_problems": source_problems,
-        "documents": [{"id": d.id, "revision": d.revision, "digest": d.digest} for d in docs.values()],
+        "documents": [{"id": d.id, "title": d.title, "url": d.url, "revision": d.revision, "digest": d.digest} for d in docs.values()],
         "proposal_by": proposal.get("author") or "", "devices": fits, "devices_not_decoded": misfits,
         "facts": facts, "refused": table.refused, "not_applicable": len(table.skipped), "relations": results,
     }
+
+
+def load_confirmations(family_dir, part):
+    """What people have confirmed for a family (confirmations.yaml): `confirmed` lists facts,
+    `inferences` lists sentences that draw a conclusion from facts."""
+    path = Path(family_dir) / "confirmations.yaml"
+    return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get(part) or [] if path.exists() else []
 
 
 def build_family(family_dir, registry_path, devices_path, snapshots_root):
     family_dir = Path(family_dir)
     family = yaml.safe_load((family_dir / "family.yaml").read_text(encoding="utf-8"))
     proposal = json.loads((family_dir / "locators.json").read_text(encoding="utf-8"))
-    confirmed = family_dir / "confirmations.yaml"
-    confirmations = (yaml.safe_load(confirmed.read_text(encoding="utf-8")) or {}).get("confirmed") or [] if confirmed.exists() else []
+    confirmations = load_confirmations(family_dir, "confirmed")
     domains, documents = load_registry(registry_path)
     docs, problems = open_sources(family, domains, documents, snapshots_root)
     return build(family, proposal, docs, problems, load_devices(devices_path), confirmations)
 
 
 PER_KEY = ("level", "type", "unit", "label")
-PER_PLACE = ("doc", "kind", "where", "topic", "content_id", "row", "pdf_line")
+PER_PLACE = ("doc", "kind", "where", "topic", "content_id", "row", "row_label", "pdf_line")
 
 
 def pack(table):

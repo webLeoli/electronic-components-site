@@ -1,0 +1,154 @@
+{
+ "family": "altera-cyclone-v-e",
+ "language": "en",
+ "author": "written by hand in the output format of task T12 (no model key in this environment)",
+ "blocks": [
+  {"id": "resources", "heading": "{device} device resources", "family_heading": "The Cyclone V E family",
+   "items": [
+    {"p": [
+     {"basis": "facts", "text": "The {device} is the {res.le_k} logic element member of its family, with {res.alm} adaptive logic modules (ALMs) and {res.registers} registers."},
+     {"basis": "facts", "text": "Its embedded memory comes to {mem.total_kb} in all: {mem.m10k_blocks} M10K blocks holding {res.m10k_kb}, and {mem.mlab_blocks} MLAB blocks holding {res.mlab_kb}."},
+     {"basis": "facts", "text": "For arithmetic it has {res.dsp} variable-precision DSP blocks, which the manufacturer counts as {dsp.mult9} multipliers of 9 x 9, {res.mult18} of 18 x 18 or {dsp.mult27} of 27 x 27."}
+    ]},
+    {"table": {"caption": "Maximum resource counts the manufacturer lists for the {device}",
+     "columns": ["Resource", "{device}"],
+     "rows": [
+      {"cells": ["Logic elements", "{res.le_k}"]},
+      {"cells": ["Adaptive logic modules (ALMs)", "{res.alm}"]},
+      {"cells": ["Registers", "{res.registers}"]},
+      {"cells": ["M10K memory", "{res.m10k_kb}"]},
+      {"cells": ["MLAB memory", "{res.mlab_kb}"]},
+      {"cells": ["Embedded memory in all", "{mem.total_kb}"]},
+      {"cells": ["Variable-precision DSP blocks", "{res.dsp}"]},
+      {"cells": ["18 x 18 multipliers", "{res.mult18}"]},
+      {"cells": ["PLLs", "{res.pll}"]},
+      {"cells": ["User I/O pins, largest package", "{res.gpio}"]},
+      {"cells": ["LVDS transmitter channels, at most", "{res.lvds_tx}"]},
+      {"cells": ["LVDS receiver channels, at most", "{res.lvds_rx}"]},
+      {"cells": ["Hard memory controllers", "{res.hmc}"]}
+     ]}},
+    {"p": [
+     {"basis": "facts", "text": "The manufacturer describes what the variant is for in these words: {family.variant:q} ({family.variant:doc})."},
+     {"basis": "facts", "text": "Its feature summary lists {family.process} and {family.core_voltage}."}
+    ]},
+    {"table": {"across": "devices", "caption": "Maximum resource counts of every device of the family",
+     "columns": ["Device", "Logic elements", "ALMs", "Registers", "M10K memory (Kb)", "MLAB memory (Kb)", "DSP blocks", "18 x 18 multipliers", "PLLs"],
+     "rows": [
+      {"cells": ["{device}", "{res.le_k}", "{res.alm}", "{res.registers}", "{res.m10k_kb:n}", "{res.mlab_kb:n}", "{res.dsp}", "{res.mult18}", "{res.pll}"]}
+     ]}}
+   ]},
+
+  {"id": "ordering", "heading": "How to read the {device} ordering code", "family_heading": "How to read a Cyclone V E ordering code",
+   "items": [
+    {"p": [
+     {"basis": "facts", "text": "In the manufacturer's ordering code figure, the letter {option} in {device} stands for {code.this_option:q} and the member code {member} stands for {code.this_member:q}."}
+    ]},
+    {"p": [
+     {"basis": "facts", "text": "The manufacturer's sample code is {code.example}, and its figure explains each position."},
+     {"basis": "editorial", "text": "The figure lists what each position can mean across the family; it does not show which combinations were produced, so confirm an exact code before you design it in."}
+    ]},
+    {"table": {"caption": "Positions of the ordering code, as the manufacturer's figure labels them",
+     "columns": ["Position", "Code", "Meaning"],
+     "rows": [
+      {"cells": ["Family signature", "5C", "{code.family}"]},
+      {"cells": ["Family variant", "E", "{code.variant}"]},
+      {"cells": ["Embedded hard IP", "B", "{code.option_B}"]},
+      {"cells": ["Embedded hard IP", "F", "{code.option_F}"]},
+      {"cells": ["Member code", "{m}", "{code.member_{m}}"], "each": {"m": ["A2", "A4", "A5", "A7", "A9"]}},
+      {"cells": ["Package type", "{c}", "{code.package_{c}}"], "each": {"c": ["F", "U", "M"]}},
+      {"cells": ["Package code, {type} package", "{n}", "{code.pins_{t}{n}}"],
+       "each": {"t,type,n": [["F", "FBGA", "17"], ["F", "FBGA", "23"], ["F", "FBGA", "27"], ["F", "FBGA", "31"],
+                             ["U", "UBGA", "15"], ["U", "UBGA", "19"], ["M", "MBGA", "13"], ["M", "MBGA", "15"]]}},
+      {"cells": ["Operating temperature", "{g}", "{code.temp_{g}}"], "each": {"g": ["C", "I", "A"]}},
+      {"cells": ["Fabric speed grade", "", "{code.speed_grades}"]},
+      {"cells": ["Optional suffix", "N", "{code.suffix_N}"]},
+      {"cells": ["Optional suffix", "ES", "{code.suffix_ES}"]},
+      {"cells": ["Optional suffix", "", "{code.suffix_SC}"]}
+     ]}}
+   ]},
+
+  {"id": "packages", "heading": "{device} packages", "family_heading": "Packages",
+   "items": [
+    {"p": [
+     {"basis": "facts", "text": "In its largest package the {device} gives {res.gpio} user I/O pins."},
+     {"basis": "editorial", "text": "The count is set by the package, so read the row of the package you intend to buy."}
+    ]},
+    {"table": {"caption": "User I/O pins of the {device} in each package the manufacturer's package plan lists for it",
+     "columns": ["Package", "User I/O pins"],
+     "rows": [
+      {"cells": ["{pkg}", "{pkg.{pkg}.gpio}"], "each": {"pkg": ["M383", "M484", "U324", "F256", "U484", "F484", "F672", "F896"]}}
+     ]}},
+    {"table": {"caption": "True LVDS channels of the {device}, added up over the sides of the device",
+     "columns": ["Package", "Transmitter channels", "Receiver channels"],
+     "rows": [
+      {"cells": ["{pkg}", "{lvds.{pkg}.tx}", "{lvds.{pkg}.rx}"], "each": {"pkg": ["M383", "M484", "U324", "F256", "U484", "F484", "F672", "F896"]}}
+     ]}},
+    {"p": [
+     {"basis": "facts", "text": "On the LVDS channel counts the manufacturer notes: {lvds.note} ({lvds.note:doc})"}
+    ]},
+    {"table": {"across": "devices", "caption": "User I/O pins of every device in every package; a dash is a package the device is not offered in",
+     "columns": ["Device", "M383", "M484", "U324", "F256", "U484", "F484", "F672", "F896"],
+     "rows": [
+      {"cells": ["{device}", "{pkg.M383.gpio:d}", "{pkg.M484.gpio:d}", "{pkg.U324.gpio:d}", "{pkg.F256.gpio:d}", "{pkg.U484.gpio:d}", "{pkg.F484.gpio:d}", "{pkg.F672.gpio:d}", "{pkg.F896.gpio:d}"]}
+     ]}},
+    {"table": {"caption": "I/O pins of the {device} bank by bank",
+     "columns": ["Package", "1A", "2A", "3A", "3B", "4A", "5A", "5B", "7A", "8A", "All banks"],
+     "rows": [
+      {"cells": ["{pkg}", "{io.{pkg}.bank_1A:d}", "{io.{pkg}.bank_2A:d}", "{io.{pkg}.bank_3A:d}", "{io.{pkg}.bank_3B:d}", "{io.{pkg}.bank_4A:d}", "{io.{pkg}.bank_5A:d}", "{io.{pkg}.bank_5B:d}", "{io.{pkg}.bank_7A:d}", "{io.{pkg}.bank_8A:d}", "{io.{pkg}.total}"],
+       "each": {"pkg": ["M383", "U324", "F256", "U484", "F484"]}, "only": {"bank_group": "A2 and A4"}}
+     ]}},
+    {"table": {"caption": "I/O pins of the {device} bank by bank",
+     "columns": ["Package", "3A", "3B", "4A", "5A", "5B", "6A", "7A", "8A", "All banks"],
+     "rows": [
+      {"cells": ["{pkg}", "{io.{pkg}.bank_3A:d}", "{io.{pkg}.bank_3B:d}", "{io.{pkg}.bank_4A:d}", "{io.{pkg}.bank_5A:d}", "{io.{pkg}.bank_5B:d}", "{io.{pkg}.bank_6A:d}", "{io.{pkg}.bank_7A:d}", "{io.{pkg}.bank_8A:d}", "{io.{pkg}.total}"],
+       "each": {"pkg": ["M383", "M484", "U484", "F484", "F672", "F896"]}, "only": {"bank_group": "A5, A7, and A9"}}
+     ]}}
+   ]},
+
+  {"id": "migration", "heading": "Migrating from the {device} to another density", "family_heading": "Migration between densities",
+   "items": [
+    {"all": true, "p": [
+     {"basis": "facts", "text": "In the U484 package the {device} has {io.U484.total} user I/O pins, {io.U484.bank_5B} of them in bank 5B and {io.U484.bank_7A} in bank 7A."},
+     {"basis": "inference", "id": "bank-by-bank", "from": ["io.U484.bank_5B", "io.U484.total"],
+      "text": "Migrating to another density in the same package has to be checked bank by bank, because the I/O count of a bank can differ between densities even where the package total is the same."}
+    ]},
+    {"p": [
+     {"basis": "facts", "text": "On migration between densities the manufacturer says: {mig.rule} ({mig.rule:doc})"},
+     {"basis": "facts", "text": "It adds: {mig.verify}"},
+     {"basis": "editorial", "text": "Whether another speed grade or temperature grade will do depends on your own timing margins and qualification rules; settle that with your engineering team."}
+    ]}
+   ]},
+
+  {"id": "memory", "heading": "External memory and configuration on the {device}", "family_heading": "External memory and configuration",
+   "items": [
+    {"p": [
+     {"basis": "facts", "text": "For the {device} the manufacturer's resource table lists {res.hmc} hard memory controllers."}
+    ]},
+    {"table": {"caption": "Hard memory controller width of the {device} on each side, by package",
+     "columns": ["Package", "Top side", "Bottom side"],
+     "rows": [
+      {"cells": ["{pkg}", "{hmc.{pkg}.top}", "{hmc.{pkg}.bottom}"], "each": {"pkg": ["M383", "M484", "U324", "F256", "U484", "F484", "F672", "F896"]}}
+     ]}},
+    {"p": [
+     {"basis": "facts", "text": "On memory controllers the manufacturer says: {family.hmc} ({family.hmc:doc})"},
+     {"basis": "facts", "text": "It also says: {family.soft_controllers}"}
+    ]},
+    {"table": {"caption": "External memory interface performance the manufacturer lists for the family (MHz)",
+     "columns": ["Interface", "Voltage (V)", "Hard controller, maximum (MHz)", "Soft controller, maximum (MHz)", "Minimum (MHz)"],
+     "rows": [
+      {"cells": ["{iface}", "{v}", "{extmem.{k}.hard_max:n}", "{extmem.{k}.soft_max:n}", "{extmem.{k}.min:n}"],
+       "each": {"iface,v,k": [["DDR3 SDRAM", "1.5", "ddr3_1v5"], ["DDR3 SDRAM", "1.35", "ddr3_1v35"], ["DDR2 SDRAM", "1.8", "ddr2_1v8"], ["LPDDR2 SDRAM", "1.2", "lpddr2_1v2"]]}}
+     ]}},
+    {"p": [
+     {"basis": "facts", "text": "On configuration the manufacturer says: {cfg.voltages} ({cfg.voltages:doc})"},
+     {"basis": "facts", "text": "On partial reconfiguration it says: {cfg.partial}"}
+    ]},
+    {"table": {"caption": "Configuration schemes and what the manufacturer lists for each",
+     "columns": ["Scheme", "Maximum clock rate (MHz)", "Maximum data rate (Mbps)", "Decompression", "Design security", "Partial reconfiguration", "Remote system update"],
+     "rows": [
+      {"cells": ["{name}", "{cfg.{k}.clock_mhz:nd}", "{cfg.{k}.data_mbps:nd}", "{cfg.{k}.decompression:d}", "{cfg.{k}.design_security:d}", "{cfg.{k}.partial_reconfiguration:d}", "{cfg.{k}.remote_update:d}"],
+       "each": {"name,k": [["AS", "as"], ["PS", "ps"], ["FPP, 8 bits", "fpp8"], ["FPP, 16 bits", "fpp16"], ["JTAG", "jtag"]]}}
+     ]}}
+   ]}
+ ]
+}
