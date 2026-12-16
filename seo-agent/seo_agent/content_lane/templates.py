@@ -534,6 +534,8 @@ def markdown(page, title=""):
                 bar = lambda cells: "| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |"
                 lines += ([f"*{t['caption']}*", ""] if t["caption"] else []) + [bar(t["columns"]), bar(["---"] * len(t["columns"]))]
                 lines += [bar(row) for row in t["rows"]] + [""]
+        if block.get("link"):
+            lines += [f"→ [{block['link']['text']}]({block['link']['href']})", ""]
     if page.get("sources"):
         lines += ["Sources:", ""] + [f"- {s['title']}, revision {s['revision']} ({s['url']})" for s in page["sources"]] + [""]
     return "\n".join(lines)

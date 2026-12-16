@@ -1,0 +1,14 @@
+# 通道 C 的决定(设计文档 §10 第 14 项)。由人决定,规则只照着做。
+#
+# keep_both:两个型号各留一页,不合并网址。条件是每页写明它与另一页差在哪,并互相链接;
+# 这两件事由规则做(seo_agent/content_lane/twins.py)。说不出差别的一对,铺开预演照样拦住。
+twins:
+  decision: keep_both
+  decided_by: 站长(2026-12-16 对话中确认"5 对型号页按你的建议保留")
+  decided_on: 2026-12-16
+  pairs:
+    - [5ceba2, 5cefa2]
+    - [5ceba4, 5cefa4]
+    - [5ceba5, 5cefa5]
+    - [5ceba7, 5cefa7]
+    - [5ceba9, 5cefa9]

@@ -31,7 +31,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from . import facts, product, release, review, tasks, templates
+from . import facts, product, release, review, tasks, templates, twins
 from .document import Document
 from .sources import Snapshot, fetch_fluidtopics
 
@@ -120,13 +120,18 @@ def render(args):
     if problems:
         return 1
     inferences = facts.load_confirmations(family_dir, "inferences")
-    rendered = templates.render(template, table, inferences, publish=not args.draft)
+    try:
+        kept = _kept(family_dir, args.page_types, table)
+    except twins.DecisionError as err:
+        print(f"the decision on device pairs cannot be used: {err}")
+        return 1
+    rendered = twins.compose(template, table, inferences, not args.draft, kept)
     try:
         fresh = facts.build_family(family_dir, args.registry, args.devices, args.snapshots)
     except Exception as err:                          # no snapshots here: say so, and check against the stored table only
         fresh = None
         print(f"documents not read again ({type(err).__name__}: {err}); values are checked against facts.json only")
-    found = product.check(rendered, table, fresh, inferences)
+    found = product.check(rendered, table, fresh, inferences, kept, include_waiting=args.draft)
     waiting = [p for p in found if p.startswith("P7 ")]
     other = [p for p in found if not p.startswith("P7 ")]
     print(f"rendered {'for review (draft)' if args.draft else 'as it would be published'}: "
@@ -136,11 +141,17 @@ def render(args):
     print(f"product check: {len(other)} problems" + (f", and {len(waiting)} sentences or rows wait for a person" if waiting else ""))
     for p in other:
         print("  ", p)
-    dry = product.rollout(rendered, table, include_waiting=args.draft)
+    dry = product.rollout(rendered, table, include_waiting=args.draft, kept=kept)
     stop = list(dry["stop"])
     print(f"rollout dry-run{' (as if everything waiting were confirmed)' if args.draft else ''}: {len(dry['stop'])} reasons to stop")
     for line in dry["stop"]:
         print("  ", line)
+    if kept:
+        print(f"   kept as two pages by decision of {kept['by']} on {kept['on']}: {len(kept['pairs'])} pairs")
+        for a, b in kept["pairs"]:
+            n, bare = len(twins.rows(table, a, b, not args.draft)), twins.unlabelled(table, a, b, not args.draft)
+            print(f"     {a} / {b}: " + (f"each page states {n} differences and links to the other" if n else "nothing to state yet")
+                  + (f"; {len(bare)} more differ and have no label to print ({', '.join(bare[:3])})" if bare else ""))
     closest = [p for p in dry["pairs"] if p["facts_differing"]][:3]
     for p in closest:
         print(f"   closest pair that differs: {p['a']} / {p['b']}  {p['facts_differing']} of {p['facts_compared']} facts differ, "
@@ -187,6 +198,14 @@ def _page_type(family, page_types_path):
     raise SystemExit(f"page type {family['page_type']!r} is not registered: the content lane writes nothing for it")
 
 
+def _kept(family_dir, page_types_path, table):
+    """The decision on device pairs kept as two pages, when the family has one (twins.plan)."""
+    if twins.load(family_dir) is None:
+        return None
+    family = yaml.safe_load((Path(family_dir) / "family.yaml").read_text(encoding="utf-8"))
+    return twins.plan(family_dir, _page_type(family, page_types_path), table)
+
+
 def _blocks(family, page_types_path):
     """The content blocks registered for the family's page type."""
     return [{"id": b["id"], "title": b["title"]} for b in _page_type(family, page_types_path)["blocks"]]
@@ -203,8 +222,9 @@ def gate(args, read_live=None):
             others = sample([d["slug"] for d in facts.load_devices(args.devices) if d["slug"] not in family], args.siblings)
             words, _ = live_words(list(slugs) + others, args.config)
             return {"family": {s: w for s, w in words.items() if s in family}, "siblings": [w for s, w in words.items() if s not in family]}
-    state = release.standing(args.family_dir, args.registry, args.devices, args.snapshots, read_live, rules)
-    family = state["family"]
+    family = yaml.safe_load((Path(args.family_dir) / "family.yaml").read_text(encoding="utf-8"))
+    state = release.standing(args.family_dir, args.registry, args.devices, args.snapshots, read_live, rules,
+                             page_type=_page_type(family, args.page_types))
     pages = len(state["rendered"]["devices"]) if state["rendered"] else 0
     print(f"family {family['key']}: {pages} device pages rendered")
     print(f"content {state['content'] or '-'}" + ("   (a review and an approval are recorded for this number and count for it only)" if state["content"] else ""))
@@ -265,8 +285,9 @@ def model_task(args):
             return 0
         template = json.loads((family_dir / "templates.json").read_text(encoding="utf-8"))
         inferences = facts.load_confirmations(family_dir, "inferences")
-        rendered = templates.render(template, table, inferences)
-        before = templates.validate(template, table) or product.check(rendered, table, None, inferences)
+        kept = _kept(family_dir, args.page_types, table)
+        rendered = twins.compose(template, table, inferences, True, kept)
+        before = templates.validate(template, table) or product.check(rendered, table, None, inferences, kept)
         if before:
             print(f"not sent for review: {len(before)} problems of the rules come first, e.g. {before[0]}")
             return 1
@@ -274,7 +295,8 @@ def model_task(args):
         docs, _ = facts.open_sources(family, domains, documents, args.snapshots)
         registry = review.load_registry(args.review_registry)
         if args.revise:
-            done = tasks.review_and_revise(router, cfg, template, table, docs, registry, args.seed, _blocks(family, args.page_types), inferences)
+            done = tasks.review_and_revise(router, cfg, template, table, docs, registry, args.seed, _blocks(family, args.page_types), inferences,
+                                           kept=kept)
         else:
             only = tasks.review_family(router, cfg, rendered, table, docs, registry, args.seed)
             done = {"decision": only["decision"], "revised": False, "rendered": rendered, "note": "",
@@ -301,7 +323,7 @@ def model_task(args):
         print(f"decision: {done['decision']}" + (f" ({done['note']})" if done["note"] else ""))
         print("wrote", out / "review.json")
         return 0 if done["decision"] == "clear" else 1
-    except (tasks.NeedsPerson, review.CannotPlant, BudgetExceeded, RuntimeError) as err:
+    except (tasks.NeedsPerson, review.CannotPlant, BudgetExceeded, RuntimeError, twins.DecisionError) as err:
         print(f"stopped: {type(err).__name__}: {err}")
         return 1
 

@@ -18,6 +18,15 @@ page_types:
       - {id: migration, title: 替代和迁移路径}
       - {id: memory,    title: 外部存储器与配置}
 
+    # 两个型号由人决定"都保留、不合并网址"时(§10 第 14 项),规则在两页各加一块:
+    # 一张表列出两个型号都有、而取值不同的事实,并链接到另一页。表里的数由规则填,
+    # 下面三句是表周围的固定文字,只能用 {device} 和 {twin} 两个占位符,不能带数字。
+    # 这三句是提议的措辞,在预览里看得到,由你改。
+    twins:
+      heading: "How the {device} differs from the {twin}"
+      intro: "The {device} and the {twin} are two devices with a page each. Where the manufacturer's documents read for these pages say something different about the two, the table shows both."
+      column: "In the manufacturer's documents"
+
     # 系列级的内容放哪里(§10 第 10 项):放 /series/<系列> 页。
     # 目前只有 Stratix V 有系列页;要不要给其余系列建系列页归通道 C 决定。
     # 在那之前,系列级内容不发布,型号页只放规格表和器件级的句子。

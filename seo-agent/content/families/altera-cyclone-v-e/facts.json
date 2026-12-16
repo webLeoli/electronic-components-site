@@ -1451,7 +1451,7 @@
    "level": "device",
    "type": "text",
    "unit": "",
-   "label": ""
+   "label": "What the option letter in the ordering code stands for"
   },
   "code.this_member": {
    "level": "device",

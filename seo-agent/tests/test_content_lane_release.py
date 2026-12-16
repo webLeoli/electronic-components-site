@@ -270,11 +270,15 @@ def test_status_review_approval_export(shop, llm, capsys, monkeypatch, tmp_path)
 
 @pytest.mark.skipif(not (ROOT / "data" / "sources" / "CV-51001").exists(), reason="the manufacturer's documents are not in the repository")
 def test_cyclone_v_e_is_held_back_by_exactly_what_is_known_to_be_open():
+    page_types = yaml.safe_load((ROOT / "content" / "registry" / "page_types.yaml").read_text(encoding="utf-8"))["page_types"]
     state = release.standing(ROOT / "content" / "families" / "altera-cyclone-v-e", ROOT / "content" / "registry" / "sources.yaml",
-                             ROOT.parent / "src" / "data" / "fpga-base-devices.js", ROOT / "data" / "sources")
+                             ROOT.parent / "src" / "data" / "fpga-base-devices.js", ROOT / "data" / "sources",
+                             page_type=next(p for p in page_types if p["name"] == "fpga_device"))
     kinds = [b.split(":")[0] if b.startswith("G1") else b[:2] for b in state["blockers"]]
     assert kinds == ["G1 CV-51001", "G1 CV-5V2"] + ["G5"] * 6 + ["G6", "G7"]
-    assert sum("every device-level fact is the same" in b for b in state["blockers"]) == 5
+    # the five B/F pairs are kept as two pages by decision (decisions.yaml), and stay stopped until a
+    # person has confirmed the one thing the documents print about both that differs
+    assert sum("kept as two pages by decision, but nothing a page may state differs" in b for b in state["blockers"]) == 5
     with pytest.raises(ValueError):
         release.export(state, {"path": "/fpga/{slug}"}, ROOT / "data" / "never")
     assert not (ROOT / "data" / "never").exists()

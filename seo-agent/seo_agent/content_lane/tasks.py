@@ -12,7 +12,7 @@ on the strength of a call that did not happen.
 """
 import json
 
-from . import checks, facts, locate, product, review, templates
+from . import checks, facts, locate, product, review, templates, twins
 
 LOCATOR_FIELDS = set(locate.FIELDS) | {"key", "label", "each", "only", "when", "also", "assumption"}
 VALUE_FIELDS = {"value", "values", "raw", "number", "result", "answer"}
@@ -451,24 +451,31 @@ def still_standing(objected, rendered):
     return [o for o in objected if o["statement"] in now]
 
 
-def review_and_revise(router, cfg, template, table, docs, registry, seed, blocks, inferences=(), fresh=None):
+def review_and_revise(router, cfg, template, table, docs, registry, seed, blocks, inferences=(), fresh=None, kept=None):
     """Flow figure 11 from the review on. Two reviews; when they veto, the writer rewrites the blocks
     objected to, once, and both reviews are done again on the result. A second veto, a rewrite the
     rules refuse, or a vetoed statement that comes back unchanged leaves the family to a person.
 
     Returns {"decision", "revised", "template", "rendered", "rounds", "note"}: decision, template and
-    rendered are those of the last round; every round is {"round", "content", "decision", "reviews"}."""
-    rendered = templates.render(template, table, inferences)
+    rendered are those of the last round; every round is {"round", "content", "decision", "reviews"}.
+    kept: the decision on device pairs (twins.plan); the comparisons it asks for are part of what is
+    reviewed. They are written by rule, so a veto about one of them is nothing a rewrite can answer."""
+    rendered = twins.compose(template, table, inferences, True, kept)
     first = review_family(router, cfg, rendered, table, docs, registry, f"{seed}/1")
     rounds = [{"round": 1, "content": templates.content_sha(rendered), **first}]
     out = {"decision": first["decision"], "revised": False, "template": template, "rendered": rendered, "rounds": rounds, "note": ""}
     if first["decision"] != "vetoed":
         return out
     objected = objections(first)
+    written = {b["id"] for b in template["blocks"]}
+    if not any(o["block"] in written for o in objected):
+        out["note"] = ("the reviews object to text the rules wrote, not the writer "
+                       f"({objected[0]['where']} on {objected[0]['page']}): no rewrite changes it, a person takes over")
+        return out
     revised = write_templates(router, table, blocks, previous=template, objected=objected)
-    again = templates.render(revised, table, inferences)
+    again = twins.compose(revised, table, inferences, True, kept)
     out.update(revised=True, template=revised, rendered=again)
-    problems = product.check(again, table, fresh, inferences)
+    problems = product.check(again, table, fresh, inferences, kept)
     if problems:
         raise NeedsPerson(f"the rewritten templates do not pass the product check: {problems[:3]}")
     left = still_standing(objected, again)

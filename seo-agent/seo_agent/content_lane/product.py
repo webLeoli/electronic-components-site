@@ -8,7 +8,7 @@ from itertools import combinations
 
 from ..content import jaccard, own_words, shingles, template_bigrams
 from . import facts as facts_mod
-from .templates import SEP, WORD, context, page_text, show, stems
+from .templates import BANNED, SEP, WORD, context, page_text, show, stems
 
 NUMBER = re.compile(r"(?<![A-Za-z0-9.,])\d+(?:,\d{3})*(?:\.\d+)?(?![A-Za-z0-9])")
 QUOTED = re.compile("“([^”]*)”")
@@ -28,11 +28,36 @@ def _confirmed(entry, confirmed, digests):
                and (c.get("digests") or {}) == digests for c in confirmed)
 
 
-def check(rendered, table, fresh=None, confirmed_inferences=()):
+def _partners(kept):
+    """{device: the device it is kept beside} from a decision on device pairs (twins.plan), or {}."""
+    out = {}
+    for a, b in (kept or {}).get("pairs", ()):
+        out[a], out[b] = b, a
+    return out
+
+
+def _twin_rows(now, a, b, include_waiting=False):
+    """What the comparison of two devices has to show, written out here and not shared with the code
+    that builds it: a row for every labelled fact both have, a page may state, and whose values differ."""
+    rows = []
+    for key in sorted({k for k, d in now if d == a} & {k for k, d in now if d == b}):
+        fa, fb = now[(key, a)], now[(key, b)]
+        if not include_waiting and (_waits(fa) or _waits(fb)):
+            continue
+        if (fa["value"], fa["absent"]) != (fb["value"], fb["absent"]) and fa["label"] and fa["label"] == fb["label"]:
+            rows.append((fa["label"], show(fa), show(fb)))
+    return rows
+
+
+def check(rendered, table, fresh=None, confirmed_inferences=(), kept=None, include_waiting=False):
     """Problems of the rendered pages. `fresh` is a fact table built again from the documents; when
     given, every value shown has to be in it unchanged. What waits for a person is worked out here
-    from the fact table and the confirmations, not taken from the renderer's word."""
+    from the fact table and the confirmations, not taken from the renderer's word.
+    kept: the decision on device pairs kept as two pages (twins.plan), when there is one. Only the
+    comparison such a decision asks for may show another device's facts and name it.
+    include_waiting: the rendering is a draft; the comparison then also has the rows that wait."""
     problems = []
+    partner = _partners(kept)
     now = {(f["key"], f["device"]): f for f in (fresh or table)["facts"]}
     stored = {(f["key"], f["device"]): f for f in table["facts"]}
     documents = {d["id"]: d for d in (fresh or table).get("documents") or []}
@@ -54,10 +79,15 @@ def check(rendered, table, fresh=None, confirmed_inferences=()):
         if entry["page"] != "family" and entry["about"] != entry["page"]:
             problems.append(f"P2 {where}: a device page holds a sentence about {entry['about'] or 'the family'}")
         own = devices.get(entry["about"]) or {}
+        # the comparison of a pair a person decided to keep: the one place that may speak of another device
+        in_twin = entry["where"].split("/")[0] == "twin"
+        twin = partner.get(entry["page"]) if in_twin and entry["about"] == entry["page"] and entry.get("twin") == partner.get(entry["page"]) else None
+        if (in_twin or entry.get("twin") is not None) and twin is None:
+            problems.append(f"P12 {where}: compares the device with {entry.get('twin') or 'another one'}, and no decision keeps the two side by side")
         used = []                                # the facts as the pages were rendered from them; the text is read against these
         for ref in entry["facts"]:
             mine, fact = stored.get((ref["key"], ref["device"])), now.get((ref["key"], ref["device"]))
-            if ref["device"] not in (None, entry["about"]):
+            if ref["device"] not in (None, entry["about"]) and ref["device"] != twin:
                 problems.append(f"P2 {where}: shows a fact of another device ({ref['device']})")
             if ref["device"] is None and entry["page"] != "family":
                 problems.append(f"P2 {where}: a family-level fact ({ref['key']}) on a device page")
@@ -77,7 +107,8 @@ def check(rendered, table, fresh=None, confirmed_inferences=()):
             rows = in_table.get((entry["page"], entry["where"].rsplit("/", 1)[0]), [])
             beside += [stored[(r["key"], r["device"])] for r in rows if (r["key"], r["device"]) in stored]
         allowed = " ".join([show(f, style) for f in used for style in ("", "n", "q")] + [context(f) for f in beside]
-                           + [" ".join(f["key"].split(".")) for f in beside] + cited + list(own.values()))
+                           + [" ".join(f["key"].split(".")) for f in beside] + cited + list(own.values())
+                           + ([devices[twin]["base_part"]] if twin else []))
         for token in set(NUMBER.findall(text)) | {w.strip(".'") for w in WORD.findall(text) if re.search(r"\d", w)}:
             if token and not _has(token, allowed):
                 problems.append(f"P4 {where}: {token!r} does not come from a fact shown in this sentence")
@@ -85,7 +116,7 @@ def check(rendered, table, fresh=None, confirmed_inferences=()):
             if not any(isinstance(f["value"], str) and f["value"] == quoted for f in used):
                 problems.append(f"P5 {where}: a quotation that is not a quoted fact: {quoted[:50]!r}")
         for name in names:
-            if _has(name, text) and name != own.get("base_part"):
+            if _has(name, text) and name != own.get("base_part") and not (twin and name == devices[twin]["base_part"]):
                 problems.append(f"P6 {where}: names the device {name} in a sentence about {own.get('base_part') or 'the family'}")
         if own and entry["page"] == "family" and not _has(own["base_part"], text):
             problems.append(f"P6 {where}: a row about {own['base_part']} on the family page does not name it")
@@ -114,6 +145,8 @@ def check(rendered, table, fresh=None, confirmed_inferences=()):
         own_name = (devices.get(name) or {}).get("base_part", "")
         for block in page["blocks"]:
             bare = block["heading"].replace(own_name, " ") if own_name else block["heading"]
+            if block["id"] == "twin" and partner.get(name):
+                bare = bare.replace(devices[partner[name]]["base_part"], " ")
             if re.search(r"[\d{}\"“”]", bare):
                 problems.append(f"P4 {name}:{block['id']}: the heading holds a number, a quotation or an unfilled placeholder")
         # a heading that speaks of substitution, migration, supply... needs something under it that may
@@ -133,6 +166,37 @@ def check(rendered, table, fresh=None, confirmed_inferences=()):
         if {s["id"] for s in page.get("sources", [])} != {doc for e in entries for doc in e.get("docs", ())} or \
                 not {s["id"] for s in page.get("sources", [])} <= known:
             problems.append(f"P11 {name}: the sources listed are not the documents its facts were read from")
+        if any(block.get("link") for block in page["blocks"] if block["id"] != "twin"):
+            problems.append(f"P12 {name}: a block other than the comparison of a kept pair carries a link")
+
+    # P12: a pair kept as two pages says on both pages how the two differ, and links one to the other
+    for name, page in rendered["devices"].items():
+        blocks = [block for block in page["blocks"] if block["id"] == "twin"]
+        other = partner.get(name)
+        want = _twin_rows(now, name, other, include_waiting) if other else []
+        if not blocks:
+            if want:
+                problems.append(f"P12 {name}: is kept beside {other} by decision and does not say how the two differ")
+            continue
+        if other is None:
+            problems.append(f"P12 {name}: compares the device with another one, and no decision keeps the two side by side")
+            continue
+        block, names = blocks[0], {"device": devices[name]["base_part"], "twin": devices[other]["base_part"]}
+        said = lambda text: re.sub(r"\{(device|twin)\}", lambda m: names[m.group(1)], text)
+        tables = [item["table"] for item in block["items"] if "table" in item]
+        if len(blocks) > 1 or sorted(tuple(row) for t in tables for row in t["rows"]) != sorted(want) or not want:
+            problems.append(f"P12 {name}: the rows are not the facts that differ between {names['device']} and {names['twin']} "
+                            f"({len(want)} do, by a fresh reading)")
+        if block.get("link") != {"href": kept["path"].format(slug=other), "text": names["twin"]}:
+            problems.append(f"P12 {name}: the comparison does not link to the page of {names['twin']}")
+        wording = kept["wording"]
+        if (block["heading"] != said(wording["heading"]) or [item["p"] for item in block["items"] if "p" in item] != [[said(wording["intro"])]]
+                or any(t["columns"] != [said(wording["column"]), names["device"], names["twin"]] or t["caption"] for t in tables)):
+            problems.append(f"P12 {name}: the words around the comparison are not the registered ones")
+        for label in sorted({row[0] for row in want}):
+            lowered = " " + " ".join(label.lower().split()) + " "
+            if stems(label) or any(re.search(r"(?<![a-z0-9])" + re.escape(phrase) + r"(?![a-z0-9])", lowered) for phrase in BANNED):
+                problems.append(f"P12 {name}: the label {label!r} speaks of something only a fact or a confirmed inference may")
     return problems
 
 
@@ -141,7 +205,7 @@ def _device_facts(table, slug, include_waiting=False):
             if f["device"] == slug and (include_waiting or facts_mod.usable(f))}
 
 
-def rollout(rendered, table, min_blocks=1, near_duplicate=0.8, include_waiting=False):
+def rollout(rendered, table, min_blocks=1, near_duplicate=0.8, include_waiting=False, kept=None):
     """The dry-run over the whole family. Returns {"stop": [reasons], "pairs": [...], "pages": {...}}.
 
     stop: a device page that would get nothing; two devices whose device-level facts are all the
@@ -150,8 +214,14 @@ def rollout(rendered, table, min_blocks=1, near_duplicate=0.8, include_waiting=F
     include_waiting: for a draft, also count the facts a person has not confirmed yet: what the
     dry-run would say if everything waiting were confirmed.
     pairs: for every two devices, how many device-level facts differ and how alike the rendered
-    text is (the measure the phase-1 near-duplicate detector uses), least different first."""
+    text is (the measure the phase-1 near-duplicate detector uses), least different first.
+    kept: the decision on device pairs (twins.plan). Two devices a person decided to keep as two
+    pages are not stopped for being alike, on one condition: both pages say how the two differ and
+    link to each other. A kept pair that cannot say so is stopped all the same."""
     stop, pairs, pages = [], [], {}
+    partner = _partners(kept)
+    says = lambda slug: any(block["id"] == "twin" and block.get("link") and any(item["table"]["rows"] for item in block["items"] if "table" in item)
+                            for block in rendered["devices"][slug]["blocks"])
     devices = table["devices"]
     texts = {}
     for slug, page in rendered["devices"].items():
@@ -166,8 +236,12 @@ def rollout(rendered, table, min_blocks=1, near_duplicate=0.8, include_waiting=F
         differing = sorted(k for k in set(fa) | set(fb) if fa.get(k) != fb.get(k))
         alike = jaccard(shingles(texts[a].split()), shingles(texts[b].split()))
         pairs.append({"a": a, "b": b, "facts_differing": len(differing), "facts_compared": len(set(fa) | set(fb)),
-                      "examples": differing[:5], "similarity": round(alike, 3)})
-        if not differing:
+                      "examples": differing[:5], "similarity": round(alike, 3), "kept": partner.get(a) == b})
+        if partner.get(a) == b:
+            if not (says(a) and says(b)):
+                stop.append(f"{a} and {b}: kept as two pages by decision, but nothing a page may state differs between the two, "
+                            "so neither page can say how they differ")
+        elif not differing:
             stop.append(f"{a} and {b}: every device-level fact is the same, the two pages would carry the same content")
         elif alike >= near_duplicate:
             stop.append(f"{a} and {b}: the pages are {alike:.2f} alike apart from the device name; "

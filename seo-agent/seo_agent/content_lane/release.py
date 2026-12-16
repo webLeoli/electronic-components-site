@@ -8,7 +8,8 @@ What rules can work out again is worked out again, from the documents, at the mo
     G2  facts.json is what the documents and the confirmations give now
     G3  the templates pass the template rules
     G4  what they render passes the product check
-    G5  the rollout dry-run stops nothing, also with the blocks added to the live pages
+    G5  the rollout dry-run stops nothing, also with the blocks added to the live pages; two devices
+        a person decided to keep as two pages (decisions.yaml) pass when each page says how they differ
 What rules cannot work out is taken from a record:
     G6  the two reviews (review.json)
     G7  a person's approval (approval.yaml)
@@ -24,7 +25,7 @@ from pathlib import Path
 
 import yaml
 
-from . import facts, product, templates
+from . import facts, product, templates, twins
 
 SHA = re.compile(r"[0-9a-f]{64}")
 
@@ -49,9 +50,9 @@ def _differing(stored, fresh):
     return sum(a.get(k) != b.get(k) for k in set(a) | set(b))
 
 
-def _waiting(template, table, inferences):
+def _waiting(template, table, inferences, kept):
     """What a draft would print and the pages for publication leave out, because a person has not confirmed it."""
-    draft = templates.render(template, table, inferences, publish=False)
+    draft = twins.compose(template, table, inferences, False, kept)
     entries = [e for e in draft["ledger"] if e["waiting"]]
     keys = sorted({f["key"] for e in entries for f in e["facts"]
                    if not facts.usable(next(x for x in table["facts"] if x["key"] == f["key"] and x["device"] == f["device"]))})
@@ -67,18 +68,19 @@ def _date(value):
         return None
 
 
-def standing(family_dir, registry, devices, snapshots, live=None, rules=None):
+def standing(family_dir, registry, devices, snapshots, live=None, rules=None, page_type=None):
     """What stands between the family and publication.
 
     live: None when the live pages are not to be read; else a function that is given the family's
           slugs and returns {"family": {slug: words}, "siblings": [words, ...]}.
     rules: the phase-1 thresholds (config.yaml, `rules`) the live measurement uses.
+    page_type: the family's registered page type; a decision on device pairs needs its wording and path.
     Returns {"content", "blockers", "notes", "family", "table", "rendered", "review", "approval", "live"};
     content is None when the templates cannot be rendered."""
     family_dir = Path(family_dir)
     family = yaml.safe_load((family_dir / "family.yaml").read_text(encoding="utf-8"))
     out = {"content": None, "blockers": [], "notes": [], "family": family, "table": None, "rendered": None,
-           "review": None, "approval": None, "live": None}
+           "review": None, "approval": None, "live": None, "kept": None}
     block = out["blockers"].append
 
     # G1: the documents, read again
@@ -138,17 +140,23 @@ def standing(family_dir, registry, devices, snapshots, live=None, rules=None):
         return out
 
     inferences = facts.load_confirmations(family_dir, "inferences")
-    rendered = templates.render(template, table, inferences)
-    out["rendered"], out["content"] = rendered, templates.content_sha(rendered)
+    try:
+        kept = twins.plan(family_dir, page_type, table)
+    except twins.DecisionError as err:
+        # the pairs it is about stay stopped as undecided ones
+        kept = None
+        block(f"G5 the decision on device pairs cannot be used: {err}")
+    rendered = twins.compose(template, table, inferences, True, kept)
+    out["rendered"], out["content"], out["kept"] = rendered, templates.content_sha(rendered), kept
 
     # G4: the product check, in code of its own
-    for p in product.check(rendered, table, table, inferences):
+    for p in product.check(rendered, table, table, inferences, kept):
         block(f"G4 {p}")
 
     # G5: the rollout dry-run
     r = rules or {}
     near = r.get("near_duplicate_similarity", 0.8)
-    for line in product.rollout(rendered, table, near_duplicate=near)["stop"]:
+    for line in product.rollout(rendered, table, near_duplicate=near, kept=kept)["stop"]:
         block(f"G5 {line}")
     if live is None:
         block("G5 the new blocks have not been measured on the live pages")
@@ -194,7 +202,12 @@ def standing(family_dir, registry, devices, snapshots, live=None, rules=None):
             block("G7 the approval has no date (approved_on: YYYY-MM-DD)")
 
     # what is left out, and why
-    entries, keys, inferred = _waiting(template, table, inferences)
+    for a, b in (kept or {}).get("pairs", ()):
+        n = len(twins.rows(table, a, b))
+        if n:
+            out["notes"].append(f"{a} and {b} are kept as two pages (decision of {kept['by']}, {kept['on']}): "
+                                f"each page states {n} differences and links to the other")
+    entries, keys, inferred = _waiting(template, table, inferences, kept)
     if entries:
         out["notes"].append(f"{len(entries)} sentences and rows are left out until a person confirms {len(keys)} fact keys"
                             + (f" and the inferences {', '.join(inferred)}" if inferred else ""))
