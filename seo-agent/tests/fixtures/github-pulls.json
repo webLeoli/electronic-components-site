@@ -1,0 +1,2542 @@
+{
+ "api_version_header": "1.1.4",
+ "commit": "fddae8c95c0817701db0f59f0dcfdc90a7a0fab9",
+ "license": "MIT, Copyright (c) 2020 GitHub",
+ "note": "the four operations the content lane calls, cut out by tests/tools; nothing added",
+ "operations": {
+  "GET /repos/{owner}/{repo}/pulls": {
+   "operationId": "pulls/list",
+   "other_responses": [
+    304,
+    422
+   ],
+   "parameters": [
+    {
+     "in": "path",
+     "name": "owner",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "in": "path",
+     "name": "repo",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "enum": [
+      "open",
+      "closed",
+      "all"
+     ],
+     "in": "query",
+     "name": "state",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "in": "query",
+     "name": "head",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "in": "query",
+     "name": "base",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "enum": [
+      "created",
+      "updated",
+      "popularity",
+      "long-running"
+     ],
+     "in": "query",
+     "name": "sort",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "enum": [
+      "asc",
+      "desc"
+     ],
+     "in": "query",
+     "name": "direction",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "in": "query",
+     "name": "per_page",
+     "required": false,
+     "type": "integer"
+    },
+    {
+     "in": "query",
+     "name": "page",
+     "required": false,
+     "type": "integer"
+    }
+   ],
+   "response": {
+    "items": {
+     "properties": {
+      "_links": {
+       "nullable": false,
+       "properties": {
+        "comments": {
+         "nullable": false,
+         "type": "object"
+        },
+        "commits": {
+         "nullable": false,
+         "type": "object"
+        },
+        "html": {
+         "nullable": false,
+         "type": "object"
+        },
+        "issue": {
+         "nullable": false,
+         "type": "object"
+        },
+        "review_comment": {
+         "nullable": false,
+         "type": "object"
+        },
+        "review_comments": {
+         "nullable": false,
+         "type": "object"
+        },
+        "self": {
+         "nullable": false,
+         "type": "object"
+        },
+        "statuses": {
+         "nullable": false,
+         "type": "object"
+        }
+       },
+       "required": [
+        "comments",
+        "commits",
+        "html",
+        "issue",
+        "review_comment",
+        "review_comments",
+        "self",
+        "statuses"
+       ],
+       "type": "object"
+      },
+      "active_lock_reason": {
+       "nullable": true,
+       "type": "string"
+      },
+      "assignee": {
+       "nullable": true,
+       "properties": {
+        "avatar_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "email": {
+         "nullable": true,
+         "type": "string"
+        },
+        "events_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "followers_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "following_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "gists_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "gravatar_id": {
+         "nullable": true,
+         "type": "string"
+        },
+        "html_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "id": {
+         "nullable": false,
+         "type": "integer"
+        },
+        "login": {
+         "nullable": false,
+         "type": "string"
+        },
+        "name": {
+         "nullable": true,
+         "type": "string"
+        },
+        "node_id": {
+         "nullable": false,
+         "type": "string"
+        },
+        "organizations_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "received_events_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "repos_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "site_admin": {
+         "nullable": false,
+         "type": "boolean"
+        },
+        "starred_at": {
+         "nullable": false,
+         "type": "string"
+        },
+        "starred_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "subscriptions_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "type": {
+         "nullable": false,
+         "type": "string"
+        },
+        "url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "user_view_type": {
+         "nullable": false,
+         "type": "string"
+        }
+       },
+       "required": [
+        "avatar_url",
+        "events_url",
+        "followers_url",
+        "following_url",
+        "gists_url",
+        "gravatar_id",
+        "html_url",
+        "id",
+        "login",
+        "node_id",
+        "organizations_url",
+        "received_events_url",
+        "repos_url",
+        "site_admin",
+        "starred_url",
+        "subscriptions_url",
+        "type",
+        "url"
+       ],
+       "type": "object"
+      },
+      "assignees": {
+       "nullable": false,
+       "type": "array"
+      },
+      "author_association": {
+       "nullable": false,
+       "type": "string"
+      },
+      "auto_merge": {
+       "nullable": true,
+       "properties": {
+        "commit_message": {
+         "nullable": false,
+         "type": "string"
+        },
+        "commit_title": {
+         "nullable": false,
+         "type": "string"
+        },
+        "enabled_by": {
+         "nullable": false,
+         "type": "object"
+        },
+        "merge_method": {
+         "nullable": false,
+         "type": "string"
+        }
+       },
+       "required": [
+        "commit_message",
+        "commit_title",
+        "enabled_by",
+        "merge_method"
+       ],
+       "type": "object"
+      },
+      "base": {
+       "nullable": false,
+       "properties": {
+        "label": {
+         "nullable": false,
+         "type": "string"
+        },
+        "ref": {
+         "nullable": false,
+         "type": "string"
+        },
+        "repo": {
+         "nullable": false,
+         "type": "object"
+        },
+        "sha": {
+         "nullable": false,
+         "type": "string"
+        },
+        "user": {
+         "nullable": true,
+         "type": "object"
+        }
+       },
+       "required": [
+        "label",
+        "ref",
+        "repo",
+        "sha",
+        "user"
+       ],
+       "type": "object"
+      },
+      "body": {
+       "nullable": true,
+       "type": "string"
+      },
+      "closed_at": {
+       "nullable": true,
+       "type": "string"
+      },
+      "comments_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "commits_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "created_at": {
+       "nullable": false,
+       "type": "string"
+      },
+      "diff_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "draft": {
+       "nullable": false,
+       "type": "boolean"
+      },
+      "head": {
+       "nullable": false,
+       "properties": {
+        "label": {
+         "nullable": false,
+         "type": "string"
+        },
+        "ref": {
+         "nullable": false,
+         "type": "string"
+        },
+        "repo": {
+         "nullable": false,
+         "type": "object"
+        },
+        "sha": {
+         "nullable": false,
+         "type": "string"
+        },
+        "user": {
+         "nullable": true,
+         "type": "object"
+        }
+       },
+       "required": [
+        "label",
+        "ref",
+        "repo",
+        "sha",
+        "user"
+       ],
+       "type": "object"
+      },
+      "html_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "id": {
+       "nullable": false,
+       "type": "integer"
+      },
+      "issue_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "labels": {
+       "nullable": false,
+       "type": "array"
+      },
+      "locked": {
+       "nullable": false,
+       "type": "boolean"
+      },
+      "merge_commit_sha": {
+       "nullable": true,
+       "type": "string"
+      },
+      "merged_at": {
+       "nullable": true,
+       "type": "string"
+      },
+      "milestone": {
+       "nullable": true,
+       "properties": {
+        "closed_at": {
+         "nullable": true,
+         "type": "string"
+        },
+        "closed_issues": {
+         "nullable": false,
+         "type": "integer"
+        },
+        "created_at": {
+         "nullable": false,
+         "type": "string"
+        },
+        "creator": {
+         "nullable": true,
+         "type": "object"
+        },
+        "description": {
+         "nullable": true,
+         "type": "string"
+        },
+        "due_on": {
+         "nullable": true,
+         "type": "string"
+        },
+        "html_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "id": {
+         "nullable": false,
+         "type": "integer"
+        },
+        "labels_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "node_id": {
+         "nullable": false,
+         "type": "string"
+        },
+        "number": {
+         "nullable": false,
+         "type": "integer"
+        },
+        "open_issues": {
+         "nullable": false,
+         "type": "integer"
+        },
+        "state": {
+         "nullable": false,
+         "type": "string"
+        },
+        "title": {
+         "nullable": false,
+         "type": "string"
+        },
+        "updated_at": {
+         "nullable": false,
+         "type": "string"
+        },
+        "url": {
+         "nullable": false,
+         "type": "string"
+        }
+       },
+       "required": [
+        "closed_at",
+        "closed_issues",
+        "created_at",
+        "creator",
+        "description",
+        "due_on",
+        "html_url",
+        "id",
+        "labels_url",
+        "node_id",
+        "number",
+        "open_issues",
+        "state",
+        "title",
+        "updated_at",
+        "url"
+       ],
+       "type": "object"
+      },
+      "node_id": {
+       "nullable": false,
+       "type": "string"
+      },
+      "number": {
+       "nullable": false,
+       "type": "integer"
+      },
+      "patch_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "requested_reviewers": {
+       "nullable": false,
+       "type": "array"
+      },
+      "requested_teams": {
+       "nullable": false,
+       "type": "array"
+      },
+      "review_comment_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "review_comments_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "stack": {
+       "nullable": true,
+       "properties": {
+        "base": {
+         "nullable": false,
+         "type": "object"
+        },
+        "id": {
+         "nullable": false,
+         "type": "integer"
+        },
+        "number": {
+         "nullable": false,
+         "type": "integer"
+        },
+        "position": {
+         "nullable": false,
+         "type": "integer"
+        },
+        "size": {
+         "nullable": false,
+         "type": "integer"
+        }
+       },
+       "required": [
+        "base"
+       ],
+       "type": "object"
+      },
+      "state": {
+       "nullable": false,
+       "type": "string"
+      },
+      "statuses_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "title": {
+       "nullable": false,
+       "type": "string"
+      },
+      "updated_at": {
+       "nullable": false,
+       "type": "string"
+      },
+      "url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "user": {
+       "nullable": true,
+       "properties": {
+        "avatar_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "email": {
+         "nullable": true,
+         "type": "string"
+        },
+        "events_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "followers_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "following_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "gists_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "gravatar_id": {
+         "nullable": true,
+         "type": "string"
+        },
+        "html_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "id": {
+         "nullable": false,
+         "type": "integer"
+        },
+        "login": {
+         "nullable": false,
+         "type": "string"
+        },
+        "name": {
+         "nullable": true,
+         "type": "string"
+        },
+        "node_id": {
+         "nullable": false,
+         "type": "string"
+        },
+        "organizations_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "received_events_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "repos_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "site_admin": {
+         "nullable": false,
+         "type": "boolean"
+        },
+        "starred_at": {
+         "nullable": false,
+         "type": "string"
+        },
+        "starred_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "subscriptions_url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "type": {
+         "nullable": false,
+         "type": "string"
+        },
+        "url": {
+         "nullable": false,
+         "type": "string"
+        },
+        "user_view_type": {
+         "nullable": false,
+         "type": "string"
+        }
+       },
+       "required": [
+        "avatar_url",
+        "events_url",
+        "followers_url",
+        "following_url",
+        "gists_url",
+        "gravatar_id",
+        "html_url",
+        "id",
+        "login",
+        "node_id",
+        "organizations_url",
+        "received_events_url",
+        "repos_url",
+        "site_admin",
+        "starred_url",
+        "subscriptions_url",
+        "type",
+        "url"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "_links",
+      "assignee",
+      "author_association",
+      "auto_merge",
+      "base",
+      "body",
+      "closed_at",
+      "comments_url",
+      "commits_url",
+      "created_at",
+      "diff_url",
+      "head",
+      "html_url",
+      "id",
+      "issue_url",
+      "labels",
+      "locked",
+      "merge_commit_sha",
+      "merged_at",
+      "milestone",
+      "node_id",
+      "number",
+      "patch_url",
+      "review_comment_url",
+      "review_comments_url",
+      "state",
+      "statuses_url",
+      "title",
+      "updated_at",
+      "url",
+      "user"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   },
+   "success": 200
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}": {
+   "operationId": "pulls/get",
+   "other_responses": [
+    304,
+    404,
+    406,
+    422,
+    500,
+    503
+   ],
+   "parameters": [
+    {
+     "in": "path",
+     "name": "owner",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "in": "path",
+     "name": "repo",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "in": "path",
+     "name": "pull_number",
+     "required": true,
+     "type": "integer"
+    }
+   ],
+   "response": {
+    "properties": {
+     "_links": {
+      "nullable": false,
+      "properties": {
+       "comments": {
+        "nullable": false,
+        "type": "object"
+       },
+       "commits": {
+        "nullable": false,
+        "type": "object"
+       },
+       "html": {
+        "nullable": false,
+        "type": "object"
+       },
+       "issue": {
+        "nullable": false,
+        "type": "object"
+       },
+       "review_comment": {
+        "nullable": false,
+        "type": "object"
+       },
+       "review_comments": {
+        "nullable": false,
+        "type": "object"
+       },
+       "self": {
+        "nullable": false,
+        "type": "object"
+       },
+       "statuses": {
+        "nullable": false,
+        "type": "object"
+       }
+      },
+      "required": [
+       "comments",
+       "commits",
+       "html",
+       "issue",
+       "review_comment",
+       "review_comments",
+       "self",
+       "statuses"
+      ],
+      "type": "object"
+     },
+     "active_lock_reason": {
+      "nullable": true,
+      "type": "string"
+     },
+     "additions": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "assignee": {
+      "nullable": true,
+      "properties": {
+       "avatar_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "email": {
+        "nullable": true,
+        "type": "string"
+       },
+       "events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "followers_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "following_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gists_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gravatar_id": {
+        "nullable": true,
+        "type": "string"
+       },
+       "html_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "id": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "login": {
+        "nullable": false,
+        "type": "string"
+       },
+       "name": {
+        "nullable": true,
+        "type": "string"
+       },
+       "node_id": {
+        "nullable": false,
+        "type": "string"
+       },
+       "organizations_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "received_events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "repos_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "site_admin": {
+        "nullable": false,
+        "type": "boolean"
+       },
+       "starred_at": {
+        "nullable": false,
+        "type": "string"
+       },
+       "starred_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "subscriptions_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "type": {
+        "nullable": false,
+        "type": "string"
+       },
+       "url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "user_view_type": {
+        "nullable": false,
+        "type": "string"
+       }
+      },
+      "required": [
+       "avatar_url",
+       "events_url",
+       "followers_url",
+       "following_url",
+       "gists_url",
+       "gravatar_id",
+       "html_url",
+       "id",
+       "login",
+       "node_id",
+       "organizations_url",
+       "received_events_url",
+       "repos_url",
+       "site_admin",
+       "starred_url",
+       "subscriptions_url",
+       "type",
+       "url"
+      ],
+      "type": "object"
+     },
+     "assignees": {
+      "nullable": false,
+      "type": "array"
+     },
+     "author_association": {
+      "nullable": false,
+      "type": "string"
+     },
+     "auto_merge": {
+      "nullable": true,
+      "properties": {
+       "commit_message": {
+        "nullable": false,
+        "type": "string"
+       },
+       "commit_title": {
+        "nullable": false,
+        "type": "string"
+       },
+       "enabled_by": {
+        "nullable": false,
+        "type": "object"
+       },
+       "merge_method": {
+        "nullable": false,
+        "type": "string"
+       }
+      },
+      "required": [
+       "commit_message",
+       "commit_title",
+       "enabled_by",
+       "merge_method"
+      ],
+      "type": "object"
+     },
+     "base": {
+      "nullable": false,
+      "properties": {
+       "label": {
+        "nullable": false,
+        "type": "string"
+       },
+       "ref": {
+        "nullable": false,
+        "type": "string"
+       },
+       "repo": {
+        "nullable": false,
+        "type": "object"
+       },
+       "sha": {
+        "nullable": false,
+        "type": "string"
+       },
+       "user": {
+        "nullable": false,
+        "type": "object"
+       }
+      },
+      "required": [
+       "label",
+       "ref",
+       "repo",
+       "sha",
+       "user"
+      ],
+      "type": "object"
+     },
+     "body": {
+      "nullable": true,
+      "type": "string"
+     },
+     "changed_files": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "closed_at": {
+      "nullable": true,
+      "type": "string"
+     },
+     "comments": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "comments_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "commits": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "commits_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "created_at": {
+      "nullable": false,
+      "type": "string"
+     },
+     "deletions": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "diff_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "draft": {
+      "nullable": false,
+      "type": "boolean"
+     },
+     "head": {
+      "nullable": false,
+      "properties": {
+       "label": {
+        "nullable": false,
+        "type": "string"
+       },
+       "ref": {
+        "nullable": false,
+        "type": "string"
+       },
+       "repo": {
+        "nullable": false,
+        "type": "object"
+       },
+       "sha": {
+        "nullable": false,
+        "type": "string"
+       },
+       "user": {
+        "nullable": false,
+        "type": "object"
+       }
+      },
+      "required": [
+       "label",
+       "ref",
+       "repo",
+       "sha",
+       "user"
+      ],
+      "type": "object"
+     },
+     "html_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "id": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "issue_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "labels": {
+      "nullable": false,
+      "type": "array"
+     },
+     "locked": {
+      "nullable": false,
+      "type": "boolean"
+     },
+     "maintainer_can_modify": {
+      "nullable": false,
+      "type": "boolean"
+     },
+     "merge_commit_sha": {
+      "nullable": true,
+      "type": "string"
+     },
+     "mergeable": {
+      "nullable": true,
+      "type": "boolean"
+     },
+     "mergeable_state": {
+      "nullable": false,
+      "type": "string"
+     },
+     "merged": {
+      "nullable": false,
+      "type": "boolean"
+     },
+     "merged_at": {
+      "nullable": true,
+      "type": "string"
+     },
+     "merged_by": {
+      "nullable": true,
+      "properties": {
+       "avatar_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "email": {
+        "nullable": true,
+        "type": "string"
+       },
+       "events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "followers_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "following_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gists_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gravatar_id": {
+        "nullable": true,
+        "type": "string"
+       },
+       "html_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "id": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "login": {
+        "nullable": false,
+        "type": "string"
+       },
+       "name": {
+        "nullable": true,
+        "type": "string"
+       },
+       "node_id": {
+        "nullable": false,
+        "type": "string"
+       },
+       "organizations_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "received_events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "repos_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "site_admin": {
+        "nullable": false,
+        "type": "boolean"
+       },
+       "starred_at": {
+        "nullable": false,
+        "type": "string"
+       },
+       "starred_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "subscriptions_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "type": {
+        "nullable": false,
+        "type": "string"
+       },
+       "url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "user_view_type": {
+        "nullable": false,
+        "type": "string"
+       }
+      },
+      "required": [
+       "avatar_url",
+       "events_url",
+       "followers_url",
+       "following_url",
+       "gists_url",
+       "gravatar_id",
+       "html_url",
+       "id",
+       "login",
+       "node_id",
+       "organizations_url",
+       "received_events_url",
+       "repos_url",
+       "site_admin",
+       "starred_url",
+       "subscriptions_url",
+       "type",
+       "url"
+      ],
+      "type": "object"
+     },
+     "milestone": {
+      "nullable": true,
+      "properties": {
+       "closed_at": {
+        "nullable": true,
+        "type": "string"
+       },
+       "closed_issues": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "created_at": {
+        "nullable": false,
+        "type": "string"
+       },
+       "creator": {
+        "nullable": true,
+        "type": "object"
+       },
+       "description": {
+        "nullable": true,
+        "type": "string"
+       },
+       "due_on": {
+        "nullable": true,
+        "type": "string"
+       },
+       "html_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "id": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "labels_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "node_id": {
+        "nullable": false,
+        "type": "string"
+       },
+       "number": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "open_issues": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "state": {
+        "nullable": false,
+        "type": "string"
+       },
+       "title": {
+        "nullable": false,
+        "type": "string"
+       },
+       "updated_at": {
+        "nullable": false,
+        "type": "string"
+       },
+       "url": {
+        "nullable": false,
+        "type": "string"
+       }
+      },
+      "required": [
+       "closed_at",
+       "closed_issues",
+       "created_at",
+       "creator",
+       "description",
+       "due_on",
+       "html_url",
+       "id",
+       "labels_url",
+       "node_id",
+       "number",
+       "open_issues",
+       "state",
+       "title",
+       "updated_at",
+       "url"
+      ],
+      "type": "object"
+     },
+     "node_id": {
+      "nullable": false,
+      "type": "string"
+     },
+     "number": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "patch_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "rebaseable": {
+      "nullable": true,
+      "type": "boolean"
+     },
+     "requested_reviewers": {
+      "nullable": false,
+      "type": "array"
+     },
+     "requested_teams": {
+      "nullable": false,
+      "type": "array"
+     },
+     "review_comment_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "review_comments": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "review_comments_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "stack": {
+      "nullable": true,
+      "properties": {
+       "base": {
+        "nullable": false,
+        "type": "object"
+       },
+       "id": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "number": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "position": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "size": {
+        "nullable": false,
+        "type": "integer"
+       }
+      },
+      "required": [
+       "base"
+      ],
+      "type": "object"
+     },
+     "state": {
+      "nullable": false,
+      "type": "string"
+     },
+     "statuses_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "title": {
+      "nullable": false,
+      "type": "string"
+     },
+     "updated_at": {
+      "nullable": false,
+      "type": "string"
+     },
+     "url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "user": {
+      "nullable": false,
+      "properties": {
+       "avatar_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "email": {
+        "nullable": true,
+        "type": "string"
+       },
+       "events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "followers_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "following_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gists_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gravatar_id": {
+        "nullable": true,
+        "type": "string"
+       },
+       "html_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "id": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "login": {
+        "nullable": false,
+        "type": "string"
+       },
+       "name": {
+        "nullable": true,
+        "type": "string"
+       },
+       "node_id": {
+        "nullable": false,
+        "type": "string"
+       },
+       "organizations_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "received_events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "repos_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "site_admin": {
+        "nullable": false,
+        "type": "boolean"
+       },
+       "starred_at": {
+        "nullable": false,
+        "type": "string"
+       },
+       "starred_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "subscriptions_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "type": {
+        "nullable": false,
+        "type": "string"
+       },
+       "url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "user_view_type": {
+        "nullable": false,
+        "type": "string"
+       }
+      },
+      "required": [
+       "avatar_url",
+       "events_url",
+       "followers_url",
+       "following_url",
+       "gists_url",
+       "gravatar_id",
+       "html_url",
+       "id",
+       "login",
+       "node_id",
+       "organizations_url",
+       "received_events_url",
+       "repos_url",
+       "site_admin",
+       "starred_url",
+       "subscriptions_url",
+       "type",
+       "url"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "_links",
+     "additions",
+     "assignee",
+     "author_association",
+     "auto_merge",
+     "base",
+     "body",
+     "changed_files",
+     "closed_at",
+     "comments",
+     "comments_url",
+     "commits",
+     "commits_url",
+     "created_at",
+     "deletions",
+     "diff_url",
+     "head",
+     "html_url",
+     "id",
+     "issue_url",
+     "labels",
+     "locked",
+     "maintainer_can_modify",
+     "merge_commit_sha",
+     "mergeable",
+     "mergeable_state",
+     "merged",
+     "merged_at",
+     "merged_by",
+     "milestone",
+     "node_id",
+     "number",
+     "patch_url",
+     "review_comment_url",
+     "review_comments",
+     "review_comments_url",
+     "state",
+     "statuses_url",
+     "title",
+     "updated_at",
+     "url",
+     "user"
+    ],
+    "type": "object"
+   },
+   "success": 200
+  },
+  "GET /repos/{owner}/{repo}/pulls/{pull_number}/files": {
+   "operationId": "pulls/list-files",
+   "other_responses": [
+    422,
+    500,
+    503
+   ],
+   "parameters": [
+    {
+     "in": "path",
+     "name": "owner",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "in": "path",
+     "name": "repo",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "in": "path",
+     "name": "pull_number",
+     "required": true,
+     "type": "integer"
+    },
+    {
+     "in": "query",
+     "name": "per_page",
+     "required": false,
+     "type": "integer"
+    },
+    {
+     "in": "query",
+     "name": "page",
+     "required": false,
+     "type": "integer"
+    }
+   ],
+   "response": {
+    "items": {
+     "properties": {
+      "additions": {
+       "nullable": false,
+       "type": "integer"
+      },
+      "blob_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "changes": {
+       "nullable": false,
+       "type": "integer"
+      },
+      "contents_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "deletions": {
+       "nullable": false,
+       "type": "integer"
+      },
+      "filename": {
+       "nullable": false,
+       "type": "string"
+      },
+      "patch": {
+       "nullable": false,
+       "type": "string"
+      },
+      "previous_filename": {
+       "nullable": false,
+       "type": "string"
+      },
+      "raw_url": {
+       "nullable": false,
+       "type": "string"
+      },
+      "sha": {
+       "nullable": true,
+       "type": "string"
+      },
+      "status": {
+       "nullable": false,
+       "type": "string"
+      }
+     },
+     "required": [
+      "additions",
+      "blob_url",
+      "changes",
+      "contents_url",
+      "deletions",
+      "filename",
+      "raw_url",
+      "sha",
+      "status"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   },
+   "success": 200
+  },
+  "POST /repos/{owner}/{repo}/pulls": {
+   "operationId": "pulls/create",
+   "other_responses": [
+    403,
+    422
+   ],
+   "parameters": [
+    {
+     "in": "path",
+     "name": "owner",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "in": "path",
+     "name": "repo",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "requestBody": {
+    "properties": {
+     "base": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     },
+     "draft": {
+      "type": "boolean"
+     },
+     "head": {
+      "type": "string"
+     },
+     "head_repo": {
+      "type": "string"
+     },
+     "issue": {
+      "type": "integer"
+     },
+     "maintainer_can_modify": {
+      "type": "boolean"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "base",
+     "head"
+    ]
+   },
+   "response": {
+    "properties": {
+     "_links": {
+      "nullable": false,
+      "properties": {
+       "comments": {
+        "nullable": false,
+        "type": "object"
+       },
+       "commits": {
+        "nullable": false,
+        "type": "object"
+       },
+       "html": {
+        "nullable": false,
+        "type": "object"
+       },
+       "issue": {
+        "nullable": false,
+        "type": "object"
+       },
+       "review_comment": {
+        "nullable": false,
+        "type": "object"
+       },
+       "review_comments": {
+        "nullable": false,
+        "type": "object"
+       },
+       "self": {
+        "nullable": false,
+        "type": "object"
+       },
+       "statuses": {
+        "nullable": false,
+        "type": "object"
+       }
+      },
+      "required": [
+       "comments",
+       "commits",
+       "html",
+       "issue",
+       "review_comment",
+       "review_comments",
+       "self",
+       "statuses"
+      ],
+      "type": "object"
+     },
+     "active_lock_reason": {
+      "nullable": true,
+      "type": "string"
+     },
+     "additions": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "assignee": {
+      "nullable": true,
+      "properties": {
+       "avatar_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "email": {
+        "nullable": true,
+        "type": "string"
+       },
+       "events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "followers_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "following_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gists_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gravatar_id": {
+        "nullable": true,
+        "type": "string"
+       },
+       "html_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "id": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "login": {
+        "nullable": false,
+        "type": "string"
+       },
+       "name": {
+        "nullable": true,
+        "type": "string"
+       },
+       "node_id": {
+        "nullable": false,
+        "type": "string"
+       },
+       "organizations_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "received_events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "repos_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "site_admin": {
+        "nullable": false,
+        "type": "boolean"
+       },
+       "starred_at": {
+        "nullable": false,
+        "type": "string"
+       },
+       "starred_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "subscriptions_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "type": {
+        "nullable": false,
+        "type": "string"
+       },
+       "url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "user_view_type": {
+        "nullable": false,
+        "type": "string"
+       }
+      },
+      "required": [
+       "avatar_url",
+       "events_url",
+       "followers_url",
+       "following_url",
+       "gists_url",
+       "gravatar_id",
+       "html_url",
+       "id",
+       "login",
+       "node_id",
+       "organizations_url",
+       "received_events_url",
+       "repos_url",
+       "site_admin",
+       "starred_url",
+       "subscriptions_url",
+       "type",
+       "url"
+      ],
+      "type": "object"
+     },
+     "assignees": {
+      "nullable": false,
+      "type": "array"
+     },
+     "author_association": {
+      "nullable": false,
+      "type": "string"
+     },
+     "auto_merge": {
+      "nullable": true,
+      "properties": {
+       "commit_message": {
+        "nullable": false,
+        "type": "string"
+       },
+       "commit_title": {
+        "nullable": false,
+        "type": "string"
+       },
+       "enabled_by": {
+        "nullable": false,
+        "type": "object"
+       },
+       "merge_method": {
+        "nullable": false,
+        "type": "string"
+       }
+      },
+      "required": [
+       "commit_message",
+       "commit_title",
+       "enabled_by",
+       "merge_method"
+      ],
+      "type": "object"
+     },
+     "base": {
+      "nullable": false,
+      "properties": {
+       "label": {
+        "nullable": false,
+        "type": "string"
+       },
+       "ref": {
+        "nullable": false,
+        "type": "string"
+       },
+       "repo": {
+        "nullable": false,
+        "type": "object"
+       },
+       "sha": {
+        "nullable": false,
+        "type": "string"
+       },
+       "user": {
+        "nullable": false,
+        "type": "object"
+       }
+      },
+      "required": [
+       "label",
+       "ref",
+       "repo",
+       "sha",
+       "user"
+      ],
+      "type": "object"
+     },
+     "body": {
+      "nullable": true,
+      "type": "string"
+     },
+     "changed_files": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "closed_at": {
+      "nullable": true,
+      "type": "string"
+     },
+     "comments": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "comments_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "commits": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "commits_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "created_at": {
+      "nullable": false,
+      "type": "string"
+     },
+     "deletions": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "diff_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "draft": {
+      "nullable": false,
+      "type": "boolean"
+     },
+     "head": {
+      "nullable": false,
+      "properties": {
+       "label": {
+        "nullable": false,
+        "type": "string"
+       },
+       "ref": {
+        "nullable": false,
+        "type": "string"
+       },
+       "repo": {
+        "nullable": false,
+        "type": "object"
+       },
+       "sha": {
+        "nullable": false,
+        "type": "string"
+       },
+       "user": {
+        "nullable": false,
+        "type": "object"
+       }
+      },
+      "required": [
+       "label",
+       "ref",
+       "repo",
+       "sha",
+       "user"
+      ],
+      "type": "object"
+     },
+     "html_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "id": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "issue_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "labels": {
+      "nullable": false,
+      "type": "array"
+     },
+     "locked": {
+      "nullable": false,
+      "type": "boolean"
+     },
+     "maintainer_can_modify": {
+      "nullable": false,
+      "type": "boolean"
+     },
+     "merge_commit_sha": {
+      "nullable": true,
+      "type": "string"
+     },
+     "mergeable": {
+      "nullable": true,
+      "type": "boolean"
+     },
+     "mergeable_state": {
+      "nullable": false,
+      "type": "string"
+     },
+     "merged": {
+      "nullable": false,
+      "type": "boolean"
+     },
+     "merged_at": {
+      "nullable": true,
+      "type": "string"
+     },
+     "merged_by": {
+      "nullable": true,
+      "properties": {
+       "avatar_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "email": {
+        "nullable": true,
+        "type": "string"
+       },
+       "events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "followers_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "following_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gists_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gravatar_id": {
+        "nullable": true,
+        "type": "string"
+       },
+       "html_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "id": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "login": {
+        "nullable": false,
+        "type": "string"
+       },
+       "name": {
+        "nullable": true,
+        "type": "string"
+       },
+       "node_id": {
+        "nullable": false,
+        "type": "string"
+       },
+       "organizations_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "received_events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "repos_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "site_admin": {
+        "nullable": false,
+        "type": "boolean"
+       },
+       "starred_at": {
+        "nullable": false,
+        "type": "string"
+       },
+       "starred_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "subscriptions_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "type": {
+        "nullable": false,
+        "type": "string"
+       },
+       "url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "user_view_type": {
+        "nullable": false,
+        "type": "string"
+       }
+      },
+      "required": [
+       "avatar_url",
+       "events_url",
+       "followers_url",
+       "following_url",
+       "gists_url",
+       "gravatar_id",
+       "html_url",
+       "id",
+       "login",
+       "node_id",
+       "organizations_url",
+       "received_events_url",
+       "repos_url",
+       "site_admin",
+       "starred_url",
+       "subscriptions_url",
+       "type",
+       "url"
+      ],
+      "type": "object"
+     },
+     "milestone": {
+      "nullable": true,
+      "properties": {
+       "closed_at": {
+        "nullable": true,
+        "type": "string"
+       },
+       "closed_issues": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "created_at": {
+        "nullable": false,
+        "type": "string"
+       },
+       "creator": {
+        "nullable": true,
+        "type": "object"
+       },
+       "description": {
+        "nullable": true,
+        "type": "string"
+       },
+       "due_on": {
+        "nullable": true,
+        "type": "string"
+       },
+       "html_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "id": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "labels_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "node_id": {
+        "nullable": false,
+        "type": "string"
+       },
+       "number": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "open_issues": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "state": {
+        "nullable": false,
+        "type": "string"
+       },
+       "title": {
+        "nullable": false,
+        "type": "string"
+       },
+       "updated_at": {
+        "nullable": false,
+        "type": "string"
+       },
+       "url": {
+        "nullable": false,
+        "type": "string"
+       }
+      },
+      "required": [
+       "closed_at",
+       "closed_issues",
+       "created_at",
+       "creator",
+       "description",
+       "due_on",
+       "html_url",
+       "id",
+       "labels_url",
+       "node_id",
+       "number",
+       "open_issues",
+       "state",
+       "title",
+       "updated_at",
+       "url"
+      ],
+      "type": "object"
+     },
+     "node_id": {
+      "nullable": false,
+      "type": "string"
+     },
+     "number": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "patch_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "rebaseable": {
+      "nullable": true,
+      "type": "boolean"
+     },
+     "requested_reviewers": {
+      "nullable": false,
+      "type": "array"
+     },
+     "requested_teams": {
+      "nullable": false,
+      "type": "array"
+     },
+     "review_comment_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "review_comments": {
+      "nullable": false,
+      "type": "integer"
+     },
+     "review_comments_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "stack": {
+      "nullable": true,
+      "properties": {
+       "base": {
+        "nullable": false,
+        "type": "object"
+       },
+       "id": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "number": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "position": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "size": {
+        "nullable": false,
+        "type": "integer"
+       }
+      },
+      "required": [
+       "base"
+      ],
+      "type": "object"
+     },
+     "state": {
+      "nullable": false,
+      "type": "string"
+     },
+     "statuses_url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "title": {
+      "nullable": false,
+      "type": "string"
+     },
+     "updated_at": {
+      "nullable": false,
+      "type": "string"
+     },
+     "url": {
+      "nullable": false,
+      "type": "string"
+     },
+     "user": {
+      "nullable": false,
+      "properties": {
+       "avatar_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "email": {
+        "nullable": true,
+        "type": "string"
+       },
+       "events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "followers_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "following_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gists_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "gravatar_id": {
+        "nullable": true,
+        "type": "string"
+       },
+       "html_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "id": {
+        "nullable": false,
+        "type": "integer"
+       },
+       "login": {
+        "nullable": false,
+        "type": "string"
+       },
+       "name": {
+        "nullable": true,
+        "type": "string"
+       },
+       "node_id": {
+        "nullable": false,
+        "type": "string"
+       },
+       "organizations_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "received_events_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "repos_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "site_admin": {
+        "nullable": false,
+        "type": "boolean"
+       },
+       "starred_at": {
+        "nullable": false,
+        "type": "string"
+       },
+       "starred_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "subscriptions_url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "type": {
+        "nullable": false,
+        "type": "string"
+       },
+       "url": {
+        "nullable": false,
+        "type": "string"
+       },
+       "user_view_type": {
+        "nullable": false,
+        "type": "string"
+       }
+      },
+      "required": [
+       "avatar_url",
+       "events_url",
+       "followers_url",
+       "following_url",
+       "gists_url",
+       "gravatar_id",
+       "html_url",
+       "id",
+       "login",
+       "node_id",
+       "organizations_url",
+       "received_events_url",
+       "repos_url",
+       "site_admin",
+       "starred_url",
+       "subscriptions_url",
+       "type",
+       "url"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "_links",
+     "additions",
+     "assignee",
+     "author_association",
+     "auto_merge",
+     "base",
+     "body",
+     "changed_files",
+     "closed_at",
+     "comments",
+     "comments_url",
+     "commits",
+     "commits_url",
+     "created_at",
+     "deletions",
+     "diff_url",
+     "head",
+     "html_url",
+     "id",
+     "issue_url",
+     "labels",
+     "locked",
+     "maintainer_can_modify",
+     "merge_commit_sha",
+     "mergeable",
+     "mergeable_state",
+     "merged",
+     "merged_at",
+     "merged_by",
+     "milestone",
+     "node_id",
+     "number",
+     "patch_url",
+     "review_comment_url",
+     "review_comments",
+     "review_comments_url",
+     "state",
+     "statuses_url",
+     "title",
+     "updated_at",
+     "url",
+     "user"
+    ],
+    "type": "object"
+   },
+   "success": 201
+  }
+ },
+ "source": "https://github.com/github/rest-api-description, descriptions/api.github.com/api.github.com.json"
+}

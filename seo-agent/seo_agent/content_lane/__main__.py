@@ -20,9 +20,12 @@ missing and call nothing). What they write is a proposal beside the family's fil
 The last step before a person publishes (no model is called):
   python -m seo_agent.content_lane status <family folder> [--live]     what stands between the family and publication
   python -m seo_agent.content_lane export <family folder> [--out DIR]  the data file for the site, when nothing does
+  python -m seo_agent.content_lane pr <family folder> [--open]         the data file as a draft pull request on the site's
+        repository: one file on a branch of its own. Without --open it only says what it would push and open.
 """
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -31,7 +34,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from . import facts, product, release, review, tasks, templates, twins
+from . import facts, product, pull_request, release, review, tasks, templates, twins
 from .document import Document
 from .sources import Snapshot, fetch_fluidtopics
 
@@ -212,11 +215,13 @@ def _blocks(family, page_types_path):
 
 
 def gate(args, read_live=None):
-    """status | export. Returns the exit code: 0 when nothing stands in the way (and, for export, the
-    data file was written), 1 otherwise. `read_live` replaces the reading of the live pages in tests."""
+    """status | export | pr. Returns the exit code: 0 when nothing stands in the way (and, for export,
+    the data file was written; for pr, the proposal is as it should be), 1 otherwise, 2 when pr lacks
+    a token. `read_live` replaces the reading of the live pages in tests."""
     from ..config import Config
-    rules = Config(args.config)["rules"]
-    if read_live is None and (args.command == "export" or args.live):
+    cfg = Config(args.config)
+    rules = cfg["rules"]
+    if read_live is None and (args.command in ("export", "pr") or args.live):
         def read_live(slugs):
             family = set(slugs)
             others = sample([d["slug"] for d in facts.load_devices(args.devices) if d["slug"] not in family], args.siblings)
@@ -236,13 +241,47 @@ def gate(args, read_live=None):
         for line in state["notes"]:
             print("  ", line)
     if args.command == "status" or state["blockers"]:
-        if args.command == "export":
-            print("nothing was exported.")
+        if args.command != "status":
+            print("nothing was exported." if args.command == "export" else "nothing was proposed.")
         return 1 if state["blockers"] else 0
+    if args.command == "pr":
+        return propose(args, cfg, state, _page_type(family, args.page_types))
     target = release.export(state, _page_type(family, args.page_types), args.out or ROOT / "data" / "export")
     print(f"wrote {target}: {len(json.loads(target.read_text(encoding='utf-8'))['pages'])} pages. "
           "Putting it into the site (src/data/, in a draft pull request) is a person's step.")
     return 0
+
+
+def propose(args, cfg, state, page_type):
+    """pr: the data file as a draft pull request. Returns the exit code."""
+    settings = cfg.get("publish")
+    body = cfg.root / str((settings or {}).get("body") or "")
+    if not isinstance(settings, dict) or not body.is_file():
+        print("config.yaml, publish: the section or the registered text of the pull request (`body`) is missing. Nothing was proposed.")
+        return 1
+    token = os.environ.get(str(settings.get("token_env") or ""))
+    done = pull_request.propose(state, page_type, settings, args.repo, body.read_text(encoding="utf-8"), open_it=args.open, token=token)
+    status = done["status"]
+    if "branch" in done:
+        print(f"proposal: branch {done['branch']} on {settings['remote']}/{settings['base']} at {done['base'][:12]}")
+        print(f"          {'adds' if done['action'] == 'A' else 'replaces'} {done['path']} ({done['bytes']} bytes); no other file is touched")
+    if done.get("pull_request"):
+        pull = done["pull_request"]
+        print(f"pull request #{pull['number']}{' (draft)' if pull['draft'] else ''}: {pull['url']}")
+    print({"on_base": f"{settings['base']} already has this content: there is nothing to propose.",
+           "ready": "ready. Nothing was pushed: run again with --open to push the branch and open the draft pull request."
+                    + (" (the branch is on the remote already)" if done.get("pushed") else ""),
+           "no_token": f"the draft cannot be opened: set {settings.get('token_env')}. Nothing was pushed.",
+           "opened": "opened as a draft and read back: it is what was sent. Merging and publishing are a person's steps.",
+           "exists": "a pull request for this content is already open. Nothing was done.",
+           "closed": "nothing was proposed.", "refused": "refused. Nothing was proposed.",
+           "mismatch": "THE PULL REQUEST IS NOT WHAT WAS SENT: a person looks at it before anything else happens.",
+           "failed": "a step failed; what was done up to there is listed above."}[status])
+    for line in done["problems"]:
+        print("  ", line)
+    if done["superseded"]:
+        print("other open pull requests of this family, for a person to close: " + ", ".join(f"#{n}" for n in done["superseded"]))
+    return {"on_base": 0, "ready": 0, "opened": 0, "exists": 0, "no_token": 2}.get(status, 1)
 
 
 def model_task(args):
@@ -364,19 +403,23 @@ def main(argv=None):
                            help="after a veto, let the writer rewrite the blocks objected to, once, and review the result again")
             m.add_argument("--out", help="folder for review.json (default: the family folder)")
     for name, text in (("status", "what stands between a family and publication"),
-                       ("export", "write the data file for the site, when nothing stands in the way")):
+                       ("export", "write the data file for the site, when nothing stands in the way"),
+                       ("pr", "propose the data file to the site as a draft pull request, when nothing stands in the way")):
         m = sub.add_parser(name, help=text)
         m.add_argument("family_dir")
         m.add_argument("--siblings", type=int, default=40, help="how many other device pages to read for the type's template")
         if name == "status":
             m.add_argument("--live", action="store_true", help="also measure the new blocks on copies of the live pages")
-        else:
+        elif name == "export":
             m.add_argument("--out", help="folder for the data file (default: data/export, which is not in the repository)")
+        else:
+            m.add_argument("--open", action="store_true", help="push the branch and open the draft; without it nothing leaves this machine")
+            m.add_argument("--repo", default=str(ROOT.parent), help="the checkout of the site's repository (default: the one this folder is in)")
     args = ap.parse_args(argv)
 
     if args.command == "render":
         return render(args)
-    if args.command in ("status", "export"):
+    if args.command in ("status", "export", "pr"):
         return gate(args)
     if args.command in ("locate", "write", "review"):
         return model_task(args)

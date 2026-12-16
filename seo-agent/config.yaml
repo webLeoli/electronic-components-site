@@ -98,3 +98,16 @@ llm:
     # T13:两次复核。必须与写句子的模型不同厂商,不设 fallback、不降级;L3 没配模型时不复核,内容不得发布
     content_review_a:  {tier: L3, json: true, max_tokens: 16000}
     content_review_b:  {tier: L3, json: true, max_tokens: 16000}
+
+# 内容通道的最后一步:发布闸门通过之后,把导出的数据文件开成草稿 PR
+# (seo_agent/content_lane/pull_request.py)。这几项同时是写入范围的限制:
+# 只在 data_dir 下写一个文件,只推 branch_prefix 下的分支,永远不推 base;越出范围的设置会被拒绝。
+publish:
+  remote: origin
+  base: master
+  branch_prefix: content/
+  data_dir: src/data/device-content
+  api: https://api.github.com
+  token_env: GITHUB_TOKEN          # 只从环境变量读,不要写进任何文件
+  body: content/registry/pull_request.md
+  # repository: owner/name         # 远端地址不是 github.com 的写法时才需要填

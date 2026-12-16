@@ -219,8 +219,8 @@ def standing(family_dir, registry, devices, snapshots, live=None, rules=None, pa
     return out
 
 
-def export(state, page_type, out_dir, today=None):
-    """Write the data file for the site. Refuses while anything stands in the way."""
+def data_file(state, page_type, today=None):
+    """(file name, text) of the data file for the site. Refuses while anything stands in the way."""
     if state["blockers"]:
         raise ValueError("nothing is exported while something stands in the way: " + state["blockers"][0])
     family, table, rendered = state["family"], state["table"], state["rendered"]
@@ -236,8 +236,14 @@ def export(state, page_type, out_dir, today=None):
     }
     if family.get("family_page") and rendered["family"]["blocks"]:
         data["pages"][family["family_page"]] = rendered["family"]
+    return f"{family['key']}.json", json.dumps(data, ensure_ascii=False, indent=1) + "\n"
+
+
+def export(state, page_type, out_dir, today=None):
+    """Write the data file for the site. Refuses while anything stands in the way."""
+    name, text = data_file(state, page_type, today)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    target = out / f"{family['key']}.json"
-    target.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    target = out / name
+    target.write_text(text, encoding="utf-8")
     return target
