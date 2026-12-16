@@ -24,6 +24,7 @@ once. A paragraph may not mix the two. Two options change what is printed:
                          row that names {device}
 """
 import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -409,6 +410,13 @@ def _fill(unit, view, slug, params, publish, used):
 
 def text_sha(text):
     return hashlib.sha256(" ".join(text.split()).encode()).hexdigest()[:16]
+
+
+def content_sha(rendered):
+    """The pages as they would be published, as one number. A review or an approval is recorded for
+    this number and counts for nothing else: change one value, one word or one source and it is void."""
+    pages = {"family": rendered["family"], "devices": rendered["devices"]}
+    return hashlib.sha256(json.dumps(pages, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
 def inference_holds(unit, view, confirmed):

@@ -14,7 +14,12 @@ Three commands call a model (keys in DEEPSEEK_API_KEY and OPENAI_API_KEY; withou
 missing and call nothing). What they write is a proposal beside the family's files, never over them:
   python -m seo_agent.content_lane locate <family folder>     task T10 -> locators.proposed.json
   python -m seo_agent.content_lane write <family folder>      task T12 -> templates.proposed.json
-  python -m seo_agent.content_lane review <family folder>     task T13 -> review.json (two reviews)
+  python -m seo_agent.content_lane review <family folder> [--revise]   task T13 -> review.json (two reviews);
+        with --revise a veto sends the blocks objected to back to the writer once, and the result is reviewed again
+
+The last step before a person publishes (no model is called):
+  python -m seo_agent.content_lane status <family folder> [--live]     what stands between the family and publication
+  python -m seo_agent.content_lane export <family folder> [--out DIR]  the data file for the site, when nothing does
 """
 import argparse
 import json
@@ -26,7 +31,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from . import facts, product, review, tasks, templates
+from . import facts, product, release, review, tasks, templates
 from .document import Document
 from .sources import Snapshot, fetch_fluidtopics
 
@@ -174,13 +179,50 @@ def render(args):
     return 1 if other or stop or (waiting and not args.draft) else 0
 
 
-def _blocks(family, page_types_path):
-    """The content blocks registered for the family's page type."""
+def _page_type(family, page_types_path):
     registry = yaml.safe_load(Path(page_types_path).read_text(encoding="utf-8"))
     for page_type in registry["page_types"]:
         if page_type["name"] == family["page_type"]:
-            return [{"id": b["id"], "title": b["title"]} for b in page_type["blocks"]]
+            return page_type
     raise SystemExit(f"page type {family['page_type']!r} is not registered: the content lane writes nothing for it")
+
+
+def _blocks(family, page_types_path):
+    """The content blocks registered for the family's page type."""
+    return [{"id": b["id"], "title": b["title"]} for b in _page_type(family, page_types_path)["blocks"]]
+
+
+def gate(args, read_live=None):
+    """status | export. Returns the exit code: 0 when nothing stands in the way (and, for export, the
+    data file was written), 1 otherwise. `read_live` replaces the reading of the live pages in tests."""
+    from ..config import Config
+    rules = Config(args.config)["rules"]
+    if read_live is None and (args.command == "export" or args.live):
+        def read_live(slugs):
+            family = set(slugs)
+            others = sample([d["slug"] for d in facts.load_devices(args.devices) if d["slug"] not in family], args.siblings)
+            words, _ = live_words(list(slugs) + others, args.config)
+            return {"family": {s: w for s, w in words.items() if s in family}, "siblings": [w for s, w in words.items() if s not in family]}
+    state = release.standing(args.family_dir, args.registry, args.devices, args.snapshots, read_live, rules)
+    family = state["family"]
+    pages = len(state["rendered"]["devices"]) if state["rendered"] else 0
+    print(f"family {family['key']}: {pages} device pages rendered")
+    print(f"content {state['content'] or '-'}" + ("   (a review and an approval are recorded for this number and count for it only)" if state["content"] else ""))
+    print(f"stands in the way: {len(state['blockers'])}")
+    for line in state["blockers"]:
+        print("  ", line)
+    if state["notes"]:
+        print("left out or for the approver to see:")
+        for line in state["notes"]:
+            print("  ", line)
+    if args.command == "status" or state["blockers"]:
+        if args.command == "export":
+            print("nothing was exported.")
+        return 1 if state["blockers"] else 0
+    target = release.export(state, _page_type(family, args.page_types), args.out or ROOT / "data" / "export")
+    print(f"wrote {target}: {len(json.loads(target.read_text(encoding='utf-8'))['pages'])} pages. "
+          "Putting it into the site (src/data/, in a draft pull request) is a person's step.")
+    return 0
 
 
 def model_task(args):
@@ -230,19 +272,35 @@ def model_task(args):
             return 1
         domains, documents = facts.load_registry(args.registry)
         docs, _ = facts.open_sources(family, domains, documents, args.snapshots)
-        result = tasks.review_family(router, cfg, rendered, table, docs, review.load_registry(args.review_registry), args.seed)
+        registry = review.load_registry(args.review_registry)
+        if args.revise:
+            done = tasks.review_and_revise(router, cfg, template, table, docs, registry, args.seed, _blocks(family, args.page_types), inferences)
+        else:
+            only = tasks.review_family(router, cfg, rendered, table, docs, registry, args.seed)
+            done = {"decision": only["decision"], "revised": False, "rendered": rendered, "note": "",
+                    "rounds": [{"round": 1, "content": templates.content_sha(rendered), **only}]}
         out = Path(args.out or family_dir)
         out.mkdir(parents=True, exist_ok=True)
-        (out / "review.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"decision: {result['decision']}")
-        for r in result["reviews"]:
-            for o in r["packets"]:
-                print(f"  {r['task']} (attempt {r['attempts']}): {o['status']}, {o['statements']} statements, {o['planted']} planted, "
-                      f"{len(o['vetoes'])} vetoes, {len(o['opinions'])} remarks")
-                for line in o["problems"][:5] + [f"VETO {v['where']} on {v['page']}: {v['reason']}" for v in o["vetoes"]]:
-                    print("     ", line)
+        for r in done["rounds"]:
+            print(f"round {r['round']}: {r['decision']}" + (f" (rewritten: {', '.join(r['rewritten'])})" if r.get("rewritten") else ""))
+            for rv in r["reviews"]:
+                for o in rv["packets"]:
+                    print(f"  {rv['task']} (attempt {rv['attempts']}): {o['status']}, {o['statements']} statements, {o['planted']} planted, "
+                          f"{len(o['vetoes'])} vetoes, {len(o['opinions'])} remarks")
+                    for line in o["problems"][:5] + [f"VETO {v['where']} on {v['page']}: {v['reason']}" for v in o["vetoes"]]:
+                        print("     ", line)
+        # The record: which content the decision is about. The release gate accepts it for that content only.
+        record = {"decision": done["decision"], "content": templates.content_sha(done["rendered"]),
+                  "templates": "templates.proposed.json" if done["revised"] else "templates.json", "seed": args.seed,
+                  "by": tasks.reviewers(cfg), "note": done["note"], "reviews": done["rounds"][-1]["reviews"], "rounds": done["rounds"]}
+        if done["revised"]:
+            (family_dir / "templates.proposed.json").write_text(json.dumps(done["template"], ensure_ascii=False, indent=1), encoding="utf-8")
+            print("the writer rewrote the blocks objected to; wrote", family_dir / "templates.proposed.json",
+                  "- the review below is about those templates and counts once a person has put them in place of templates.json")
+        (out / "review.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"decision: {done['decision']}" + (f" ({done['note']})" if done["note"] else ""))
         print("wrote", out / "review.json")
-        return 0 if result["decision"] == "clear" else 1
+        return 0 if done["decision"] == "clear" else 1
     except (tasks.NeedsPerson, review.CannotPlant, BudgetExceeded, RuntimeError) as err:
         print(f"stopped: {type(err).__name__}: {err}")
         return 1
@@ -280,11 +338,24 @@ def main(argv=None):
         m.add_argument("family_dir")
         if name == "review":
             m.add_argument("--seed", default="review", help="what the planted errors are drawn from")
+            m.add_argument("--revise", action="store_true",
+                           help="after a veto, let the writer rewrite the blocks objected to, once, and review the result again")
             m.add_argument("--out", help="folder for review.json (default: the family folder)")
+    for name, text in (("status", "what stands between a family and publication"),
+                       ("export", "write the data file for the site, when nothing stands in the way")):
+        m = sub.add_parser(name, help=text)
+        m.add_argument("family_dir")
+        m.add_argument("--siblings", type=int, default=40, help="how many other device pages to read for the type's template")
+        if name == "status":
+            m.add_argument("--live", action="store_true", help="also measure the new blocks on copies of the live pages")
+        else:
+            m.add_argument("--out", help="folder for the data file (default: data/export, which is not in the repository)")
     args = ap.parse_args(argv)
 
     if args.command == "render":
         return render(args)
+    if args.command in ("status", "export"):
+        return gate(args)
     if args.command in ("locate", "write", "review"):
         return model_task(args)
 

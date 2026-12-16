@@ -4,6 +4,7 @@
 page_types:
   - name: fpga_device
     pattern: "^/fpga/[^/]+$"           # 912 个 FPGA 基础型号页;与 config.yaml 里的 fpga_family 是同一批页面
+    path: "/fpga/{slug}"                # 一个型号页的地址;导出的数据文件按它给每页编号
     approach: facts_and_templates
     unit: family                        # 一个内容项 = 这类页面 × 一个系列
     registered_by: 站长(2026-12-15 对话中确认"第 9 到 13 项都按建议来")

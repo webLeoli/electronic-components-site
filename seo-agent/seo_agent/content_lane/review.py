@@ -181,6 +181,28 @@ def _claim(batch, devices, claims, rng):
     return i + 1, {"page": batch[i]["page"], "where": "", "about": batch[i]["about"], "kind": "sentence", "basis": "", "text": text, "facts": []}
 
 
+def _assign(places):
+    """Give every kind a statement of its own wherever that can be done at all: a maximum matching
+    (augmenting paths). `places` maps a kind to the positions it could take, best first. Taking them
+    kind by kind instead would let an early kind sit on the only place a later kind has, and whether a
+    review can be planted would then depend on the draw."""
+    owner = {}
+
+    def place(kind, seen):
+        for i in places[kind]:
+            if i in seen:
+                continue
+            seen.add(i)
+            if i not in owner or place(owner[i], seen):
+                owner[i] = kind
+                return True
+        return False
+
+    for kind in sorted(places, key=lambda k: len(places[k])):
+        place(kind, set())
+    return {kind: i for i, kind in owner.items()}
+
+
 def plant(batch, table, registry, seed, required=KINDS):
     """A copy of the batch with one error of each kind planted, and the key to them.
 
@@ -190,21 +212,28 @@ def plant(batch, table, registry, seed, required=KINDS):
     rng = random.Random(seed)
     facts = {(f["key"], f["device"]): f for f in table["facts"]}
     out, planted = [dict(st) for st in batch], {}
+    wrong, places = {}, {}
     for kind, make in (("swap", lambda st: _swap(st, rng)), ("neighbour", lambda st: _neighbour(st, facts, rng)),
                        ("reverse", lambda st: _reverse(st, registry["antonyms"], rng))):
-        order = [i for i in range(len(out)) if i not in planted]
+        wrong[kind] = {}
+        for i, st in enumerate(out):
+            text = make(st)
+            if text and text != st["text"]:
+                wrong[kind][i] = text
+        order = list(wrong[kind])
         rng.shuffle(order)
         if kind == "reverse":                            # a sentence if there is one, a table caption otherwise
             order.sort(key=lambda i: out[i]["kind"] != "sentence")
-        for i in order:
-            text = make(out[i])
-            if text and text != out[i]["text"]:
-                planted[i] = {"kind": kind, "was": out[i]["text"]}
-                out[i] = {**out[i], "text": text}
-                break
-        else:
+        places[kind] = order
+    taken = _assign(places)
+    for kind in places:
+        if kind not in taken:
             if kind in required:
                 raise CannotPlant(kind)
+            continue
+        i = taken[kind]
+        planted[i] = {"kind": kind, "was": out[i]["text"]}
+        out[i] = {**out[i], "text": wrong[kind][i]}
     claim = _claim(out, table["devices"], registry["claims"], rng)
     if claim is None:
         if "claim" in required:

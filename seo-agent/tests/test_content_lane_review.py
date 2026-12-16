@@ -173,6 +173,19 @@ def test_what_each_kind_of_planted_error_looks_like(world):
     assert all(len(v) > 1 for v in seen.values())        # different seeds plant different errors
 
 
+def test_whether_a_review_can_be_planted_does_not_depend_on_the_draw(desk):
+    """With few sentences, the one place an error of one kind fits may also fit another kind. Each kind
+    gets a place of its own whenever that is possible at all, whatever the seed."""
+    for n in range(60):
+        packets = review.packets(desk["rendered"], desk["table"], REGISTRY, f"seed {n}")
+        assert {x["kind"] for p in packets for x in p["planted"].values()} == set(review.KINDS)
+        assert sum(len(p["planted"]) for p in packets) == 4
+    one = {"swap": [3], "neighbour": [3, 5], "reverse": [5, 3, 8]}
+    assert review._assign(one) == {"swap": 3, "neighbour": 5, "reverse": 8}
+    assert review._assign({"swap": [3], "neighbour": [3], "reverse": [3]}) == {"swap": 3}      # three kinds, one place: one is planted
+    assert len(review._assign({"swap": [1, 2], "neighbour": [2, 3], "reverse": [1, 2]})) == 3
+
+
 def test_planting_is_repeatable_and_two_reviews_get_different_errors(world):
     again = lambda seed: review.packets(world["rendered"], world["table"], REGISTRY, seed)
     assert again("x/content_review_a/1") == again("x/content_review_a/1")
@@ -580,6 +593,10 @@ def test_cyclone_v_e_pages_can_be_packed_for_review():
 @pytest.fixture
 def desk(tmp_path, cfg, llm):
     """A family folder, registries and a config file on disk, the config aimed at the scripted model."""
+    return make_desk(tmp_path, cfg)
+
+
+def make_desk(tmp_path, cfg, device_list=None):
     import yaml
     from seo_agent.content_lane import __main__ as cli
     root = tmp_path / "sources"
@@ -589,7 +606,7 @@ def desk(tmp_path, cfg, llm):
     registry = tmp_path / "sources.yaml"
     registry.write_text(yaml.safe_dump({"official_domains": {"Acme": ["docs.acme.example"]}, "documents": entries}), encoding="utf-8")
     devices = tmp_path / "devices.js"
-    devices.write_text("export const devices = " + json.dumps(fx.DEVICES) + ";", encoding="utf-8")
+    devices.write_text("export const devices = " + json.dumps(device_list or fx.DEVICES) + ";", encoding="utf-8")
     family = tmp_path / "acme-alpha-x"
     family.mkdir()
     (family / "family.yaml").write_text(yaml.safe_dump(fx.FAMILY), encoding="utf-8")
@@ -604,7 +621,7 @@ def desk(tmp_path, cfg, llm):
     docs = {e["id"]: Document(e["id"], Snapshot(root / e["id"] / e["publication_id"]), e["title"], e["url"]) for e in entries}
     rendered = templates.render(fx.TEMPLATE, table)
     return {"run": lambda *args: cli.main(base + list(args)), "family": family, "table": table, "rendered": rendered,
-            "pack": review.source_pack(table, docs)}
+            "pack": review.source_pack(table, docs), "registry": registry, "devices": devices, "sources": root, "config": config}
 
 
 def test_the_review_command(desk, llm, capsys):
@@ -660,3 +677,171 @@ def test_templates_refused_twice_leave_no_proposal_behind(desk, llm, capsys):
     llm.replies["deepseek-reasoner"] = [with_typed_number()] * 2
     assert desk["run"]("write", str(desk["family"])) == 1
     assert "NeedsPerson" in capsys.readouterr().out and not (desk["family"] / "templates.proposed.json").exists()
+
+
+# ----------------------------------------------------------------------------- after a veto: one rewrite, then both reviews again
+
+def bank_check(table):
+    """A person's confirmation of the fixture's one inference."""
+    return [{"inference": "bank-check", "text": templates.text_sha("Migrating to another density has to be checked bank by bank."),
+             "by": "A. Engineer", "digests": {d["id"]: d["digest"] for d in table["documents"]}}]
+
+
+OBJECT_TO_BANKS = lambda a, st: ({**a, "verdict": "unsupported", "category": "compatibility", "severity": "minor", "evidence": "",
+                                  "note": "the documents say nothing about checking bank by bank"} if "bank by bank" in st["text"] else a)
+MIGRATION_WITHOUT_THE_CLAIM = {"id": "migration", "heading": "First bank of the {device}", "family_heading": "", "items": [
+    {"p": [{"basis": "facts", "text": "In the P200 package the {device} has {io.P200.bank_1} pins in its first bank."}]}]}
+
+
+def revised_with(block):
+    blocks = [block if b["id"] == block["id"] else b for b in fx.TEMPLATE["blocks"]]
+    return {**fx.TEMPLATE, "blocks": [b for b in blocks if b.get("items")]}
+
+
+def vetoed_scene(world, llm, rewrite, second_round=None):
+    """Round 1 vetoes the bank-by-bank sentence; the writer answers `rewrite`; round 2 reads what that gives."""
+    inferences = bank_check(world["table"])
+    first = {**world, "rendered": templates.render(fx.TEMPLATE, world["table"], inferences)}
+    llm.replies["flagship"] = [careful(first), careful(first, OBJECT_TO_BANKS)]
+    llm.replies["deepseek-reasoner"] = rewrite if isinstance(rewrite, list) else [json.dumps({"blocks": [rewrite]})]
+    if second_round is not None:
+        after = {**world, "rendered": templates.render(revised_with(rewrite), world["table"], inferences)}
+        llm.replies["flagship"] += [careful(after, second_round[0]), careful(after, second_round[1])]
+    return inferences
+
+
+def revise(cfg, conn, world, inferences, seed="run1"):
+    return tasks.review_and_revise(Router(cfg, conn, run_id=1), cfg, fx.TEMPLATE, world["table"], world["docs"], REGISTRY, seed, BLOCKS, inferences)
+
+
+@pytest.mark.parametrize("rewrite", [MIGRATION_WITHOUT_THE_CLAIM, {"id": "migration", "heading": "", "family_heading": "", "items": []}],
+                         ids=["the claim is taken out", "nothing is left of the block"])
+def test_a_veto_sends_the_blocks_objected_to_back_to_the_writer_once(cfg, conn, llm, world, rewrite):
+    inferences = vetoed_scene(world, llm, rewrite, second_round=(None, None))
+    done = revise(cfg, conn, world, inferences)
+    assert done["decision"] == "clear" and done["revised"] and [r["decision"] for r in done["rounds"]] == ["vetoed", "clear"]
+    assert done["template"] == {**revised_with(rewrite), "family": world["table"]["family"], "author": "model, task T12, revised after a veto"}
+    assert templates.validate(done["template"], world["table"]) == []
+    assert done["rounds"][1]["content"] == templates.content_sha(done["rendered"]) != done["rounds"][0]["content"]
+    assert done["rounds"][1]["rewritten"] == ["migration"]
+    # the writer saw what was objected to, and nothing else changed
+    assert [r["model"] for r in llm.requests] == ["flagship", "flagship", "deepseek-reasoner", "flagship", "flagship"]
+    sent = request_of(llm.requests[2])
+    assert sent["rewrite"] == ["migration"] and sent["previous"] == fx.TEMPLATE["blocks"]
+    assert {o["where"] for o in sent["objections"]} == {"migration/p1/s2"}
+    assert all(o["reason"] == "a statement about compatibility that is unsupported" and "bank by bank" in o["statement"] for o in sent["objections"])
+    assert "This time you revise" in llm.requests[2]["messages"][0]["content"]
+    untouched = [b for b in done["template"]["blocks"] if b["id"] != "migration"]
+    assert untouched == [b for b in fx.TEMPLATE["blocks"] if b["id"] != "migration"]
+    assert "bank by bank" not in json.dumps(done["rendered"]["devices"])
+    # the second round got other planted errors than the first
+    assert {s["text"] for s in request_of(llm.requests[0])["statements"]} != {s["text"] for s in request_of(llm.requests[3])["statements"]}
+
+
+def test_without_a_veto_nobody_rewrites(cfg, conn, llm, world):
+    inferences = bank_check(world["table"])
+    scene = {**world, "rendered": templates.render(fx.TEMPLATE, world["table"], inferences)}
+    llm.replies["flagship"] = [careful(scene)] * 2
+    done = revise(cfg, conn, world, inferences)
+    assert done["decision"] == "clear" and not done["revised"] and done["template"] is fx.TEMPLATE and len(done["rounds"]) == 1
+    assert [r["model"] for r in llm.requests] == ["flagship", "flagship"]
+
+
+def test_a_vetoed_statement_that_comes_back_unchanged_is_not_put_to_a_second_review(cfg, conn, llm, world):
+    """Asking again until no reviewer objects would lift any veto. The rewrite below changes the heading
+    and leaves the sentence; reviewers that would now pass it are scripted, and must never be asked."""
+    same = copy.deepcopy(next(b for b in fx.TEMPLATE["blocks"] if b["id"] == "migration"))
+    same["heading"] = "Moving on from the {device}"
+    inferences = vetoed_scene(world, llm, same, second_round=(None, None))
+    done = revise(cfg, conn, world, inferences)
+    assert done["decision"] == "vetoed" and done["revised"] and len(done["rounds"]) == 1
+    assert "printed again unchanged" in done["note"] and "migration/p1/s2" in done["note"]
+    assert [r["model"] for r in llm.requests] == ["flagship", "flagship", "deepseek-reasoner"]
+
+
+def test_a_second_veto_leaves_the_family_to_a_person(cfg, conn, llm, world):
+    object_again = lambda a, st: {**a, "verdict": "wrong", "severity": "major"} if "pins in its first bank" in st["text"] and a["verdict"] == "supported" else a
+    inferences = vetoed_scene(world, llm, MIGRATION_WITHOUT_THE_CLAIM, second_round=(object_again, None))
+    done = revise(cfg, conn, world, inferences)
+    assert done["decision"] == "vetoed" and [r["decision"] for r in done["rounds"]] == ["vetoed", "vetoed"]
+    assert "a person takes over" in done["note"]
+    assert [r["model"] for r in llm.requests] == ["flagship", "flagship", "deepseek-reasoner", "flagship", "flagship"]     # no second rewrite
+
+
+def test_a_rewrite_the_template_rules_refuse_twice_goes_to_a_person(cfg, conn, llm, world):
+    typed = copy.deepcopy(MIGRATION_WITHOUT_THE_CLAIM)
+    typed["items"][0]["p"][0]["text"] = "In the P200 package the {device} has {io.P200.bank_1} pins in its first bank, 24 in all."
+    inferences = vetoed_scene(world, llm, [json.dumps({"blocks": [typed]})] * 2)
+    with pytest.raises(tasks.NeedsPerson):
+        revise(cfg, conn, world, inferences)
+    assert [r["model"] for r in llm.requests] == ["flagship", "flagship", "deepseek-reasoner", "deepseek-reasoner"]
+    assert any(p.startswith("T4 migration/p1/s1") for p in request_of(llm.requests[3])["refused_before"])
+
+
+@pytest.mark.parametrize("blocks", [["resources", "migration"], ["resources"], ["migration", "migration"]],
+                         ids=["another block as well", "another block instead", "the block twice"])
+def test_a_rewrite_may_touch_only_the_blocks_objected_to(cfg, conn, llm, world, blocks):
+    by_id = {b["id"]: b for b in fx.TEMPLATE["blocks"]}
+    answer = json.dumps({"blocks": [MIGRATION_WITHOUT_THE_CLAIM if i == "migration" else by_id[i] for i in blocks]})
+    inferences = vetoed_scene(world, llm, [answer] * 4)
+    with pytest.raises(RuntimeError) as err:
+        revise(cfg, conn, world, inferences)
+    assert "exactly the blocks to rewrite" in str(err.value)
+
+
+def test_objections_are_listed_once_per_place_and_wording(world):
+    veto = {"id": "s001", "page": "axbm1", "where": "migration/p1/s2", "basis": "inference", "text": "X has to be checked bank by bank.",
+            "reason": "a statement about compatibility that is unsupported", "evidence": "", "note": "n" * 900}
+    other_page = {**veto, "page": "axbm2", "text": "Y has to be checked bank by bank."}
+    packet = lambda vetoes: {"status": "vetoed", "vetoes": vetoes}
+    result = {"reviews": [{"task": "content_review_a", "packets": [packet([veto, other_page])]},
+                          {"task": "content_review_b", "packets": [packet([veto])]}]}
+    found = tasks.objections(result)
+    assert [(o["block"], o["page"]) for o in found] == [("migration", "axbm1"), ("migration", "axbm2")]
+    assert len(found[0]["note"]) == 300                                                # a reviewer's note is material, and cut short
+
+
+def test_the_review_command_with_a_rewrite(desk, llm, capsys):
+    object_to = lambda a, st: ({**a, "verdict": "unsupported", "category": "supply", "evidence": ""}
+                               if "intend to buy" in st["text"] and a["verdict"] == "supported" else a)
+    resources = copy.deepcopy(next(b for b in fx.TEMPLATE["blocks"] if b["id"] == "resources"))
+    del resources["items"][0]["p"][1]                                                  # the sentence objected to is taken out
+    after = {**desk, "rendered": templates.render(revised_with(resources), desk["table"])}
+    llm.replies["flagship"] = [careful(desk, object_to), careful(desk), careful(after), careful(after)]
+    llm.replies["deepseek-reasoner"] = [json.dumps({"blocks": [resources]})]
+    before = (desk["family"] / "templates.json").read_text(encoding="utf-8")
+    assert desk["run"]("review", str(desk["family"]), "--revise") == 0
+    out = capsys.readouterr().out
+    assert "round 1: vetoed" in out and "round 2: clear (rewritten: resources)" in out and "decision: clear" in out
+    record = json.loads((desk["family"] / "review.json").read_text(encoding="utf-8"))
+    proposed = json.loads((desk["family"] / "templates.proposed.json").read_text(encoding="utf-8"))
+    assert (desk["family"] / "templates.json").read_text(encoding="utf-8") == before   # the family's own templates are not overwritten
+    assert record["templates"] == "templates.proposed.json" and record["decision"] == "clear" and len(record["rounds"]) == 2
+    assert record["content"] == templates.content_sha(templates.render(proposed, desk["table"])) != templates.content_sha(desk["rendered"])
+    assert record["by"]["content_review_a"] == {"provider": "openai", "model": "flagship"} and record["by"]["content_templates"]["provider"] == "deepseek"
+
+
+def test_rewritten_pages_that_cannot_be_planted_stay_unreviewed(desk, llm, capsys):
+    """The sentence taken out was the only one an attribute could be reversed in. A review that cannot be
+    tested on all four kinds of error is not started; the record says so and nothing counts as reviewed."""
+    object_to = lambda a, st: {**a, "verdict": "wrong", "severity": "major"} if "largest package" in st["text"] and a["verdict"] == "supported" else a
+    packages = copy.deepcopy(next(b for b in fx.TEMPLATE["blocks"] if b["id"] == "packages"))
+    packages["items"] = packages["items"][:2]
+    llm.replies["flagship"] = [careful(desk, object_to), careful(desk)]
+    llm.replies["deepseek-reasoner"] = [json.dumps({"blocks": [packages]})]
+    assert desk["run"]("review", str(desk["family"]), "--revise") == 1
+    out = capsys.readouterr().out
+    assert "decision: unreviewed" in out and "no place to plant" in out
+    record = json.loads((desk["family"] / "review.json").read_text(encoding="utf-8"))
+    assert record["decision"] == "unreviewed" and len(record["rounds"]) == 1 and record["rounds"][0]["decision"] == "vetoed"
+    assert [r["model"] for r in llm.requests] == ["flagship", "flagship", "deepseek-reasoner"]
+
+
+def test_a_review_is_recorded_for_the_content_it_read(desk, llm, capsys):
+    llm.replies["flagship"] = [careful(desk)] * 2
+    assert desk["run"]("review", str(desk["family"])) == 0
+    record = json.loads((desk["family"] / "review.json").read_text(encoding="utf-8"))
+    assert record["content"] == templates.content_sha(desk["rendered"]) and record["templates"] == "templates.json"
+    changed = copy.deepcopy(desk["rendered"])
+    changed["devices"]["axbm1"]["blocks"][0]["items"][0]["p"][0] += " "
+    assert templates.content_sha(changed) != record["content"]                         # one character more is other content
